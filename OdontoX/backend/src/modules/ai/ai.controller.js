@@ -1,0 +1,264 @@
+const asyncHandler = require("../../utils/asyncHandler");
+const ApiError = require("../../utils/ApiError");
+const {
+  analyzeXray,
+  createAgentMessage,
+} = require("../chats/chat.service");
+const {
+  getAiRunById,
+  getAiRunDetections,
+  analyzeXrayById,
+  getLatestResultForXray,
+} = require("./ai.service");
+// Phase 3A — AI treatment-plan suggestion (advisory; not a prescription).
+const {
+  getAiTreatmentPlanSuggestion,
+} = require("./providers/treatment-plan.provider");
+// Phase 3B — Scheduling chat (read-only agent).
+const {
+  getSchedulingReply,
+} = require("./providers/scheduling.provider");
+const { User } = require("../../models");
+// Phase 4c — HMAC booking-grant token for identity propagation.
+const { createBookingGrantToken } = require("../../utils/hmac-token");
+
+const analyzeXrayHandler = asyncHandler(async (req, res) => {
+  const { chatId } = req.params;
+
+  if (!req.file) {
+    throw new ApiError(400, "No image uploaded");
+  }
+
+  const data = await analyzeXray({
+    chatId,
+    userId: req.user.id,
+    file: req.file,
+  });
+
+  res.status(201).json({
+    success: true,
+    message: "X-ray analyzed successfully",
+    data,
+  });
+});
+
+const createAssistantMessageHandler = asyncHandler(async (req, res) => {
+  const { chatId } = req.params;
+  const { question } = req.body;
+
+  if (!question) {
+    throw new ApiError(400, "Question is required");
+  }
+
+  const data = await createAgentMessage({
+    chatId,
+    userId: req.user.id,
+    question,
+  });
+
+  res.status(201).json({
+    success: true,
+    message: "Assistant replied successfully",
+    data,
+  });
+});
+
+const getAiRun = asyncHandler(async (req, res) => {
+  const { runId } = req.params;
+  const data = await getAiRunById({
+    runId,
+    userId: req.user.id,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "AI run fetched successfully",
+    data,
+  });
+});
+
+const getDetections = asyncHandler(async (req, res) => {
+  const { runId } = req.params;
+  const data = await getAiRunDetections({
+    runId,
+    userId: req.user.id,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "AI detections fetched successfully",
+    data,
+  });
+});
+
+const analyzeStoredXray = asyncHandler(async (req, res) => {
+  const { xray_id } = req.body;
+
+  if (!xray_id) {
+    throw new ApiError(400, "xray_id is required");
+  }
+
+  const data = await analyzeXrayById({
+    xrayId: xray_id,
+    userId: req.user.id,
+  });
+
+  res.status(201).json({
+    success: true,
+    message: "AI analysis completed successfully",
+    data,
+  });
+});
+
+const getXrayResults = asyncHandler(async (req, res) => {
+  const data = await getLatestResultForXray({
+    xrayId: req.params.id,
+    userId: req.user.id,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "X-ray results fetched successfully",
+    data,
+  });
+});
+
+// Phase 3A: POST /api/ai/treatment-plan
+// Body: { ai_run_id?: number, detections?: Array<{condition_name, ...}>, patient_age?: number }
+// At least one of `ai_run_id` or `detections` must be provided.
+//
+// Access control:
+//   - When `ai_run_id` is given, detections are fetched via `getAiRunDetections`,
+//     which internally calls `getAiRunById` — that helper enforces
+//     `WHERE x.patient_id = :userId` in SQL. Foreign run IDs return 404.
+//   - When `detections` is given inline, no DB read happens; the caller has
+//     already produced the data they want analyzed (advisory output).
+//
+// Output is advisory only. It is NOT persisted into MySQL `treatment_plans`
+// (that requires dentist confirmation; out of scope for P3A).
+const generateTreatmentPlanHandler = asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  const aiRunIdRaw = body.ai_run_id;
+  const inlineDetections = body.detections;
+  const patientAgeRaw = body.patient_age;
+
+  let detections;
+  if (aiRunIdRaw !== undefined && aiRunIdRaw !== null && aiRunIdRaw !== "") {
+    const runId = Number(aiRunIdRaw);
+    if (!Number.isFinite(runId) || runId <= 0) {
+      throw new ApiError(400, "ai_run_id must be a positive integer");
+    }
+    detections = await getAiRunDetections({
+      runId,
+      userId: req.user.id,
+    });
+  } else if (Array.isArray(inlineDetections)) {
+    detections = inlineDetections;
+  } else {
+    throw new ApiError(
+      400,
+      "Either ai_run_id (number) or detections (array) is required"
+    );
+  }
+
+  const patientAge =
+    patientAgeRaw != null && patientAgeRaw !== ""
+      ? Number(patientAgeRaw)
+      : null;
+
+  const data = await getAiTreatmentPlanSuggestion({
+    detections,
+    patientAge: Number.isFinite(patientAge) ? patientAge : null,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Treatment plan generated successfully",
+    data,
+  });
+});
+
+// Phase 6.3: POST /api/ai/chat-stream
+// Streams RAG response as SSE events. Falls back to non-streaming if STREAM_RAG=false.
+const { streamDentalAssistantReply } = require("./providers/chatbot.provider");
+
+const chatStreamHandler = asyncHandler(async (req, res) => {
+  const { question, chat_history: chatHistory } = req.body || {};
+
+  if (!question || !question.trim()) {
+    throw new ApiError(400, "question is required");
+  }
+
+  const stream = await streamDentalAssistantReply({
+    question: question.trim(),
+    chatHistory: Array.isArray(chatHistory) ? chatHistory : [],
+  });
+
+  if (!stream) {
+    throw new ApiError(503, "Streaming not available (STREAM_RAG=false or Python gateway down)");
+  }
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders();
+
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const text = decoder.decode(value, { stream: true });
+      res.write(text);
+    }
+  } catch (err) {
+    console.warn("[AI Stream] Stream interrupted:", err.message);
+  } finally {
+    res.end();
+  }
+});
+
+// Phase 3B/4c: POST /api/ai/scheduling-chat
+// Body: { message: string }
+// Sends patient message to the scheduling agent.
+// Generates an HMAC booking-grant token (P4c) so the agent can book on behalf of this patient.
+const schedulingChatHandler = asyncHandler(async (req, res) => {
+  const { message } = req.body || {};
+
+  if (!message || !message.trim()) {
+    throw new ApiError(400, "message is required");
+  }
+
+  const user = await User.findByPk(req.user.id, {
+    attributes: ["id", "full_name", "phone"],
+  });
+
+  const bookingGrantToken = createBookingGrantToken({ patientUserId: req.user.id });
+
+  const reply = await getSchedulingReply({
+    message: message.trim(),
+    patientPhone: user?.phone || null,
+    patientName: user?.full_name || null,
+    bookingGrantToken,
+  });
+
+  res.status(200).json({
+    success: true,
+    data: { reply },
+  });
+});
+
+module.exports = {
+  analyzeXrayHandler,
+  createAssistantMessageHandler,
+  chatStreamHandler,
+  getAiRun,
+  getDetections,
+  analyzeStoredXray,
+  getXrayResults,
+  generateTreatmentPlanHandler,
+  schedulingChatHandler,
+};

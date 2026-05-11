@@ -1,0 +1,140 @@
+OdontoX dependencies and setup notes
+====================================
+
+Runtime prerequisites
+---------------------
+1. Node.js 20 LTS or newer
+2. npm 10 or newer
+3. MySQL 8.x or MariaDB-compatible server
+4. Git
+
+Database
+--------
+1. Create/import the database with:
+   mysql -u root -p < database_scheme.sql
+
+2. The backend expects a MySQL connection in backend/.env.
+   Typical variables used by the app:
+   DB_HOST=localhost
+   DB_PORT=3306
+   DB_NAME=odontox
+   DB_USER=root
+   DB_PASSWORD=your_password
+   JWT_SECRET=replace_with_a_long_secret
+   PORT=5000
+
+3. Uploaded files and AI output are served from backend storage paths.
+   Keep backend/uploads or any configured upload/output folders with the backend.
+
+Root package
+------------
+Install:
+   npm install
+
+Dependencies:
+   bcrypt ^6.0.0
+   bcryptjs ^3.0.3
+   cors ^2.8.6
+   dotenv ^17.4.1
+   express ^5.2.1
+   joi ^18.1.2
+   jsonwebtoken ^9.0.3
+   mysql2 ^3.22.0
+   sequelize ^6.37.8
+
+Dev dependencies:
+   nodemon ^3.1.14
+
+Scripts:
+   npm run dev:api
+   npm run dev:web
+   npm run build:web
+
+Backend package
+---------------
+Path:
+   backend/
+
+Install:
+   npm --prefix backend install
+
+Dependencies:
+   google-auth-library ^9.15.1
+   joi ^17.13.3
+   jsonwebtoken ^9.0.2
+   multer ^2.1.1
+   mysql2 ^3.14.0
+   nodemailer ^8.0.7
+   sequelize ^6.37.5
+
+Scripts:
+   npm --prefix backend run dev
+   npm --prefix backend start
+
+Frontend package
+----------------
+Path:
+   frontend/
+
+Install:
+   npm --prefix frontend install
+
+Dependencies:
+   lucide-react ^1.14.0
+   react 18.3.1
+   react-dom 18.3.1
+   react-router 7.13.0
+   tw-animate-css 1.3.8
+
+Dev dependencies:
+   @tailwindcss/vite 4.1.12
+   @vitejs/plugin-react 4.7.0
+   tailwindcss 4.1.12
+   vite 6.3.5
+
+Scripts:
+   npm --prefix frontend run dev
+   npm --prefix frontend run build
+   npm --prefix frontend run preview
+
+Recommended first run
+---------------------
+1. Install root dependencies:
+   npm install
+
+2. Install backend dependencies:
+   npm --prefix backend install
+
+3. Install frontend dependencies:
+   npm --prefix frontend install
+
+4. Import schema:
+   mysql -u root -p < database_scheme.sql
+
+5. Configure backend/.env.
+
+6. Start backend:
+   npm --prefix backend start
+
+7. Start frontend:
+   npm --prefix frontend run dev
+
+Important implementation notes
+------------------------------
+1. Patient-doctor chat sessions use chat_sessions.type = 'patient_dentist'.
+2. AI assistant chats use chat_sessions.type = 'ai'.
+3. Treatment-plan medicines are stored in medications.
+4. Doctor-entered medicine schedule parameters are stored as JSON in medications.instructions:
+   {
+     "__odontox_schedule": true,
+     "note": "...",
+     "schedule": {
+       "days_per_week": 5,
+       "times_per_day": 2,
+       "duration_days": 30,
+       "start_date": "2026-05-08",
+       "color": "#ff6f75"
+     }
+   }
+5. Patient-created medicines use prescriptions, prescription_items, medicines_master, and medication_schedules.
+6. Appointment booking requires available rows in time_slots, then creates rows in appointments.

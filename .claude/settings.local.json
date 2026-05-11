@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"from langchain_huggingface import HuggingFaceEmbeddings; print\\('Import OK'\\)\")",
+      "Bash(python build_database.py)",
+      "Bash",
+      "Read",
+      "Write",
+      "Edit"
+    ]
+  }
+}

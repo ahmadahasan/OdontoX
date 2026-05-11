@@ -1,0 +1,12 @@
+names:
+- Impacted
+- Caries
+- Filling
+- Crown
+- Implant
+- Bridge
+- Root_Canal
+nc: 7
+path: C:\Dentist_Project\YOLO\YOLO\Data Augmentation
+train: C:\Dentist_Project\YOLO\YOLO\Data Augmentation\train\images
+val: C:\Dentist_Project\YOLO\YOLO\Data Augmentation\val\images

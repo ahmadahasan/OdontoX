@@ -1,0 +1,41 @@
+# ENV
+.env
+**/.env
+**/.env.local
+**/.env.*.local
+
+# Dependencies
+node_modules/
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+
+# JS builds
+dist/
+build/
+.next/
+
+# Logs
+*.log
+
+# ML / AI
+.cache/
+*.pt
+*.pth
+*.onnx
+wandb/
+huggingface/
+
+# DB
+*.db
+*.sqlite3
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/

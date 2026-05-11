@@ -1,0 +1,15 @@
+node_modules/
+venv/
+dist/
+build/
+.next/
+coverage/
+__pycache__/
+.git/
+logs/
+*.lock
+*.csv
+*.pt
+*.pth
+*.onnx
+*.h5

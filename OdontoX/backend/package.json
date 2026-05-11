@@ -1,0 +1,20 @@
+{
+  "name": "odontox-backend",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "smoke": "node tests/smoke.js"
+  },
+  "dependencies": {
+    "google-auth-library": "^9.15.1",
+    "joi": "^17.13.3",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.1.1",
+    "mysql2": "^3.14.0",
+    "nodemailer": "^8.0.7",
+    "sequelize": "^6.37.5"
+  }
+}

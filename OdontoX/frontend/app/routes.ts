@@ -1,0 +1,48 @@
+import { createBrowserRouter } from 'react-router';
+import Desktop from '../imports/Desktop2';
+import { FAQPage } from './components/FAQPage';
+import { LoginPage } from './components/LoginPage';
+import { LoginFormPage } from './components/LoginFormPage';
+import { ChatAssistantPage } from './components/ChatAssistantPage';
+import { CompleteProfilePage } from './components/CompleteProfilePage';
+import { ProfilePage } from './components/ProfilePage';
+import { UserHomePage } from './components/UserHomePage';
+
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    Component: Desktop,
+  },
+  {
+    path: '/faq',
+    Component: FAQPage,
+  },
+  {
+    path: '/signup',
+    Component: LoginPage,
+  },
+  {
+    path: '/login',
+    Component: LoginPage,
+  },
+  {
+    path: '/login-form',
+    Component: LoginFormPage,
+  },
+  {
+    path: '/home',
+    Component: UserHomePage,
+  },
+  {
+    path: '/chat',
+    Component: ChatAssistantPage,
+  },
+  {
+    path: '/profile',
+    Component: ProfilePage,
+  },
+  {
+    path: '/complete-profile',
+    Component: CompleteProfilePage,
+  },
+]);

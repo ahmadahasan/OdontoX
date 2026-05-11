@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>وكيل الأطباء والمواعيد</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Changa:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="bg-orb orb-1"></div>
+  <div class="bg-orb orb-2"></div>
+
+  <header class="hero">
+    <div class="hero-title-wrap">
+      <p class="eyebrow">Dental Scheduling Agent</p>
+      <h1>وكيل ذكي للأطباء والمواعيد</h1>
+      <p class="hero-subtitle">ابحث عن الطبيب، اعرف تواجده وسيرته، واحجز موعدك من نفس المكان.</p>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel panel-booking">
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="booking-tab">حجز موعد</button>
+        <button class="tab-btn" data-tab="my-bookings-tab">مواعيدي</button>
+      </div>
+
+      <div id="booking-tab" class="tab-content active">
+        <div class="field-grid">
+          <label class="field">
+            <span>اسم المريض</span>
+            <input id="patient-name" type="text" placeholder="مثال: محمد علي" />
+          </label>
+          <label class="field">
+            <span>رقم الهاتف</span>
+            <input id="patient-phone" type="text" placeholder="079xxxxxxx" />
+          </label>
+        </div>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>اختيار الطبيب</span>
+            <select id="doctor-select">
+              <option value="">-- اختر الطبيب --</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>اختيار التاريخ</span>
+            <input id="appointment-date" type="date" />
+          </label>
+        </div>
+
+        <article id="doctor-info" class="doctor-card muted">
+          اختر طبيبًا لعرض السيرة الذاتية والتخصص والجدول الأسبوعي.
+        </article>
+
+        <div class="legend-row">
+          <span class="legend-chip available">متاح</span>
+          <span class="legend-chip booked">محجوز</span>
+        </div>
+
+        <div id="slots-grid" class="slots-grid"></div>
+
+        <div class="booking-actions">
+          <p id="selected-slot" class="selected-slot">لم يتم اختيار موعد بعد</p>
+          <button id="book-btn" class="btn-primary" type="button">تأكيد الحجز</button>
+        </div>
+
+        <p id="booking-result" class="result-text"></p>
+      </div>
+
+      <div id="my-bookings-tab" class="tab-content">
+        <div class="field-inline">
+          <input id="lookup-phone" type="text" placeholder="ادخل رقم الهاتف لعرض المواعيد" />
+          <button id="load-bookings-btn" class="btn-secondary" type="button">عرض مواعيدي</button>
+        </div>
+        <div id="my-bookings-list" class="bookings-list"></div>
+      </div>
+    </section>
+
+    <section class="panel panel-agent">
+      <div class="agent-head">
+        <h2>محادثة وكيل المواعيد</h2>
+        <p>اسأل عن طبيب، موعد، تخصص، عيادة، أو مواعيدك المحجوزة.</p>
+      </div>
+
+      <div id="chat-booking-widget" class="chat-booking-widget hidden">
+        <h3>حجز موعد من داخل المحادثة</h3>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>اسم المريض</span>
+            <input id="chat-patient-name" type="text" placeholder="اسم المريض" />
+          </label>
+          <label class="field">
+            <span>رقم الهاتف</span>
+            <input id="chat-patient-phone" type="text" placeholder="رقم الهاتف" />
+          </label>
+        </div>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>اختيار العيادة</span>
+            <select id="chat-clinic-select">
+              <option value="">-- اختر العيادة --</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>اختيار الطبيب</span>
+            <select id="chat-doctor-select">
+              <option value="">-- اختر الطبيب --</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>اختيار التاريخ</span>
+            <input id="chat-appointment-date" type="date" />
+          </label>
+
+          <div class="field">
+            <span>الموعد المختار</span>
+            <p id="chat-selected-slot" class="selected-slot">لم يتم اختيار موعد بعد</p>
+          </div>
+        </div>
+
+        <div id="chat-slots-grid" class="slots-grid compact"></div>
+
+        <button id="chat-book-btn" class="btn-primary" type="button">تأكيد الحجز</button>
+        <p id="chat-booking-result" class="result-text"></p>
+      </div>
+
+      <div id="chat-window" class="chat-window"></div>
+
+      <div class="chat-input-row">
+        <input id="chat-input" type="text" placeholder="مثال: متى موعد د. أحمد الخطيب يوم الأحد؟" />
+        <button id="send-chat-btn" class="btn-primary" type="button">إرسال</button>
+      </div>
+      <p id="chat-status" class="result-text"></p>
+    </section>
+  </main>
+
+  <footer class="footer-note">
+    نسخة مؤقتة للعرض والربط لاحقًا مع واجهة الموقع النهائية.
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
