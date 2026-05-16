@@ -5,8 +5,14 @@ const {
   getPatientByUserId,
   acceptClinicInvite,
   assignPatientClinic,
+  listMyClinicChatOptions,
+  listMyClinicConversations,
+  createOrGetMyClinicConversation,
   getMyClinicConversation,
+  getMyClinicConversationBySessionId,
+  listMyClinicMessagesBySession,
   listMyClinicMessages,
+  sendMyClinicMessageToSession,
   sendMyClinicMessage,
   listMyMedicationSchedules,
   createMyMedicationSchedule,
@@ -48,14 +54,59 @@ const getMyClinicConversationHandler = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, message: "Clinic conversation fetched successfully", data });
 });
 
+const getMyClinicChatOptionsHandler = asyncHandler(async (req, res) => {
+  const data = await listMyClinicChatOptions({ userId: req.user.id });
+  res.status(200).json({ success: true, message: "Clinic chat options fetched successfully", data });
+});
+
+const getMyClinicConversationsHandler = asyncHandler(async (req, res) => {
+  const data = await listMyClinicConversations({ userId: req.user.id });
+  res.status(200).json({ success: true, message: "Clinic conversations fetched successfully", data });
+});
+
+const createMyClinicConversationHandler = asyncHandler(async (req, res) => {
+  const { clinic_id, dentist_id } = req.body || {};
+  const data = await createOrGetMyClinicConversation({
+    userId: req.user.id,
+    clinicId: clinic_id,
+    dentistId: dentist_id,
+  });
+  res.status(201).json({ success: true, message: "Clinic conversation created successfully", data });
+});
+
 const getMyClinicMessagesHandler = asyncHandler(async (req, res) => {
   const data = await listMyClinicMessages({ userId: req.user.id });
   res.status(200).json({ success: true, message: "Clinic messages fetched successfully", data });
 });
 
+const getMyClinicConversationBySessionHandler = asyncHandler(async (req, res) => {
+  const data = await getMyClinicConversationBySessionId({
+    userId: req.user.id,
+    sessionId: req.params.sessionId,
+  });
+  res.status(200).json({ success: true, message: "Clinic conversation fetched successfully", data });
+});
+
+const getMyClinicConversationMessagesHandler = asyncHandler(async (req, res) => {
+  const data = await listMyClinicMessagesBySession({
+    userId: req.user.id,
+    sessionId: req.params.sessionId,
+  });
+  res.status(200).json({ success: true, message: "Clinic conversation messages fetched successfully", data });
+});
+
 const sendMyClinicMessageHandler = asyncHandler(async (req, res) => {
   const data = await sendMyClinicMessage({
     userId: req.user.id,
+    body: req.body.body,
+  });
+  res.status(201).json({ success: true, message: "Clinic message sent successfully", data });
+});
+
+const sendMyClinicConversationMessageHandler = asyncHandler(async (req, res) => {
+  const data = await sendMyClinicMessageToSession({
+    userId: req.user.id,
+    sessionId: req.params.sessionId,
     body: req.body.body,
   });
   res.status(201).json({ success: true, message: "Clinic message sent successfully", data });
@@ -87,8 +138,14 @@ module.exports = {
   getPatient,
   acceptClinicInviteHandler,
   assignPatientClinicHandler,
+  getMyClinicChatOptionsHandler,
+  getMyClinicConversationsHandler,
+  createMyClinicConversationHandler,
   getMyClinicConversationHandler,
+  getMyClinicConversationBySessionHandler,
+  getMyClinicConversationMessagesHandler,
   getMyClinicMessagesHandler,
+  sendMyClinicConversationMessageHandler,
   sendMyClinicMessageHandler,
   getMyMedicationSchedulesHandler,
   createMyMedicationScheduleHandler,

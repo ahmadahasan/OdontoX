@@ -4,9 +4,12 @@ const ApiError = require("../../utils/ApiError");
 const { comparePassword, hashPassword } = require("../../utils/hash");
 const { Role, User, UserPrivacy } = require("../../models");
 
+// URL-prefix root-cause fix: store relative-to-API paths only.
+// Frontend `toApiUrl` prepends `VITE_API_BASE_URL` (which already ends with
+// `/api`). Embedding `/api/...` here caused `/api/api/...` 404s.
 const toProfilePictureUrl = (row) =>
   row.profile_image_url
-    ? `/api/profile/picture/${row.id}?v=${encodeURIComponent(
+    ? `/profile/picture/${row.id}?v=${encodeURIComponent(
         row.updated_at || row.created_at || Date.now()
       )}`
     : null;
@@ -65,20 +68,15 @@ const updateUserProfile = async ({
     throw new ApiError(400, "Email already exists");
   }
 
+  // Profile-correction policy: phone and date_of_birth are user-editable.
+  // The previous hard-reject blocked users from correcting bad initial values.
+  // Uniqueness on phone is still enforced below to guard data integrity.
   const nextPhone = typeof phone === "undefined" ? user.phone : phone || null;
-
-  if (user.phone && nextPhone !== user.phone) {
-    throw new ApiError(400, "Mobile number cannot be changed once it is added");
-  }
 
   const nextDateOfBirth =
     date_of_birth === "" || date_of_birth === null || typeof date_of_birth === "undefined"
       ? user.date_of_birth
       : date_of_birth;
-
-  if (user.date_of_birth && String(nextDateOfBirth) !== String(user.date_of_birth)) {
-    throw new ApiError(400, "Date of birth cannot be changed once it is added");
-  }
 
   if (nextPhone) {
     const existingPhone = await User.findOne({

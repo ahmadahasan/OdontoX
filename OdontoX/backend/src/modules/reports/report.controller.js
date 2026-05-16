@@ -20,7 +20,7 @@ const exportReportPdf = asyncHandler(async (req, res) => {
     userId: req.user.id,
   });
 
-  const pdfBuffer = buildPdfBuffer(report);
+  const pdfBuffer = await buildPdfBuffer(report);
 
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader(

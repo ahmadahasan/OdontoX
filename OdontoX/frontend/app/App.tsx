@@ -9,6 +9,7 @@ import { ProfilePage } from './components/ProfilePage';
 import { UserHomePage } from './components/UserHomePage';
 import { ClinicMessagesPage } from './components/ClinicMessagesPage';
 import { PatientTreatmentPlanPage } from './components/PatientTreatmentPlanPage';
+import { UserAppointmentsPage } from './components/UserAppointmentsPage';
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
       <Route path="/home" element={<UserHomePage />} />
       <Route path="/chat" element={<ChatAssistantPage />} />
       <Route path="/messages" element={<ClinicMessagesPage />} />
+      <Route path="/appointments" element={<UserAppointmentsPage />} />
       <Route path="/treatment-plan" element={<PatientTreatmentPlanPage />} />
       <Route path="/profile" element={<ProfilePage />} />
       <Route path="/complete-profile" element={<CompleteProfilePage />} />

@@ -197,17 +197,18 @@ export function ProfilePage() {
   async function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!phoneDraft.trim() || profile?.phone) {
+    const trimmed = phoneDraft.trim();
+    if (!trimmed || trimmed === profile?.phone) {
       return;
     }
 
-    await saveProfile({ phone: phoneDraft.trim() });
+    await saveProfile({ phone: trimmed });
   }
 
   async function handleDateOfBirthSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!dateOfBirthDraft || profile?.date_of_birth) {
+    if (!dateOfBirthDraft || dateOfBirthDraft === profile?.date_of_birth) {
       return;
     }
 
@@ -330,50 +331,42 @@ export function ProfilePage() {
               <Field label="First name:" value={profile?.first_name} />
               <Field label="Last name:" value={profile?.last_name} />
               <Field label="Email Address:" value={profile?.email} />
-              {profile?.date_of_birth ? (
-                <Field label="Date of birth:" value={profile.date_of_birth} />
-              ) : (
-                <form onSubmit={handleDateOfBirthSubmit} className="max-w-[260px]">
-                  <label className="block">
-                    <span className="text-[14px] font-extrabold text-white">Date of birth:</span>
-                    <input
-                      type="date"
-                      value={dateOfBirthDraft}
-                      onChange={(event) => setDateOfBirthDraft(event.target.value)}
-                      className="mt-2 w-full border-b border-white/45 bg-[#070a14] pb-3 text-[13px] text-white outline-none"
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    disabled={!dateOfBirthDraft || saving}
-                    className="mt-4 rounded bg-white px-4 py-2 text-[12px] font-bold text-[#202020] transition hover:bg-white/85 disabled:opacity-45"
-                  >
-                    {saving ? "Saving..." : "Add date of birth"}
-                  </button>
-                </form>
-              )}
-              {profile?.phone ? (
-                <Field label="Mobile number:" value={profile.phone} />
-              ) : (
-                <form onSubmit={handlePhoneSubmit} className="md:col-span-2 max-w-[360px]">
-                  <label className="block">
-                    <span className="text-[14px] font-extrabold text-white">Mobile number:</span>
-                    <input
-                      value={phoneDraft}
-                      onChange={(event) => setPhoneDraft(event.target.value)}
-                      placeholder="Enter your mobile number"
-                      className="mt-2 w-full border-b border-white/45 bg-[#070a14] pb-3 text-[13px] text-white outline-none placeholder:text-white/40"
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    disabled={!phoneDraft.trim() || saving}
-                    className="mt-4 rounded bg-white px-4 py-2 text-[12px] font-bold text-[#202020] transition hover:bg-white/85 disabled:opacity-45"
-                  >
-                    {saving ? "Saving..." : "Add mobile number"}
-                  </button>
-                </form>
-              )}
+              <form onSubmit={handleDateOfBirthSubmit} className="max-w-[260px]">
+                <label className="block">
+                  <span className="text-[14px] font-extrabold text-white">Date of birth:</span>
+                  <input
+                    type="date"
+                    value={dateOfBirthDraft}
+                    onChange={(event) => setDateOfBirthDraft(event.target.value)}
+                    className="mt-2 w-full border-b border-white/45 bg-[#070a14] pb-3 text-[13px] text-white outline-none"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={!dateOfBirthDraft || dateOfBirthDraft === profile?.date_of_birth || saving}
+                  className="mt-4 rounded bg-white px-4 py-2 text-[12px] font-bold text-[#202020] transition hover:bg-white/85 disabled:opacity-45"
+                >
+                  {saving ? "Saving..." : profile?.date_of_birth ? "Update date of birth" : "Add date of birth"}
+                </button>
+              </form>
+              <form onSubmit={handlePhoneSubmit} className="md:col-span-2 max-w-[360px]">
+                <label className="block">
+                  <span className="text-[14px] font-extrabold text-white">Mobile number:</span>
+                  <input
+                    value={phoneDraft}
+                    onChange={(event) => setPhoneDraft(event.target.value)}
+                    placeholder="Enter your mobile number"
+                    className="mt-2 w-full border-b border-white/45 bg-[#070a14] pb-3 text-[13px] text-white outline-none placeholder:text-white/40"
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={!phoneDraft.trim() || phoneDraft.trim() === profile?.phone || saving}
+                  className="mt-4 rounded bg-white px-4 py-2 text-[12px] font-bold text-[#202020] transition hover:bg-white/85 disabled:opacity-45"
+                >
+                  {saving ? "Saving..." : profile?.phone ? "Update mobile number" : "Add mobile number"}
+                </button>
+              </form>
               <Field label="Dental Clinic:" value={profile?.phone ? "Connected clinic" : "Not connected"} />
               <Field label="Dentist:" value={profile?.role === "dentist" ? profile.full_name : "Not assigned"} />
               {error ? (

@@ -8,6 +8,16 @@ const { runDentalDetection } = require("./providers/yolo.provider");
 
 const ANALYSIS_DIR = path.resolve(process.cwd(), "uploads", "analyses");
 
+// Confidence threshold + per-class palette + production-detection predicate
+// all come from the shared module (which loads the JSON source of truth).
+// No other file in the backend defines these values.
+const {
+  MIN_DETECTION_CONFIDENCE,
+  DETECTION_PALETTE,
+  detectionColor,
+  isProductionDetection,
+} = require("./detection-constants");
+
 const ensureAnalysisDir = () => {
   fs.mkdirSync(ANALYSIS_DIR, { recursive: true });
 };
@@ -39,6 +49,21 @@ const getPngDimensions = (buffer) => {
   };
 };
 
+// Build a polygon "points" attribute string from normalized [x,y] pairs.
+// Hard gate: returns "" when the detection lacks a valid real-segmentation
+// polygon. There is NO ellipse/rectangle fallback — by contract the caller
+// only passes detections that `isProductionDetection` accepts.
+const polygonPointsAttr = (detection, width, height) => {
+  const pts = Array.isArray(detection.points) ? detection.points : [];
+  if (pts.length < 3) return "";
+  return pts
+    .map(([nx, ny]) => `${(Number(nx) * width).toFixed(2)},${(Number(ny) * height).toFixed(2)}`)
+    .join(" ");
+};
+
+// Render the analysis snapshot used by the chat thumbnail and as a generic
+// archive artifact. Uses segmentation polygons exclusively — no bounding
+// rectangles. Opacity 0.35 with a soft stroke + drop-shadow for definition.
 const createAnnotatedSvg = ({ imagePath, detections }) => {
   ensureAnalysisDir();
   const imageBuffer = fs.readFileSync(imagePath);
@@ -50,41 +75,48 @@ const createAnnotatedSvg = ({ imagePath, detections }) => {
 
   const overlays = detections
     .map((detection, index) => {
-      const x = detection.x * width;
-      const y = detection.y * height;
-      const w = detection.w * width;
-      const h = detection.h * height;
-      const labelY = Math.max(24, y - 8);
+      const pointsAttr = polygonPointsAttr(detection, width, height);
+      // Defensive skip: by contract we only receive gated detections, but
+      // refuse to emit a rectangle-shaped placeholder either way.
+      if (!pointsAttr) return "";
+      const color = detectionColor(detection.condition_name);
+      const labelXn = Number(detection.x) || 0;
+      const labelYn = Number(detection.y) || 0;
+      const labelX = Math.max(8, labelXn * width);
+      const labelY = Math.max(28, labelYn * height - 8);
       const confidence = Math.round(Number(detection.confidence) * 100);
-      const palette = ["#59c3c3", "#f45b69", "#ffd166", "#6c63ff"];
-      const color = palette[index % palette.length];
+      const labelText = `${detection.condition_name} (${confidence}%)`;
+      const labelW = Math.max(180, labelText.length * 10 + 40);
 
       return `
-        <rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${color}" stroke-width="4" rx="8" />
-        <rect x="${x}" y="${labelY - 18}" width="${Math.max(
-          180,
-          detection.condition_name.length * 10 + 70
-        )}" height="24" fill="${color}" opacity="0.85" rx="6" />
-        <text x="${x + 10}" y="${labelY - 2}" fill="#0b0b0b" font-size="14" font-family="Arial, sans-serif" font-weight="700">
-          ${detection.condition_name} (${confidence}%)
-        </text>
+        <polygon
+          points="${pointsAttr}"
+          fill="${color}"
+          fill-opacity="0.35"
+          stroke="${color}"
+          stroke-width="3"
+          stroke-linejoin="round"
+          filter="url(#mask-glow-${index})"
+        />
+        <defs>
+          <filter id="mask-glow-${index}" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="3" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <rect x="${labelX}" y="${labelY - 18}" width="${labelW}" height="22" fill="${color}" opacity="0.9" rx="6" />
+        <text x="${labelX + 8}" y="${labelY - 3}" fill="#0b0b0b" font-size="14" font-family="Arial, sans-serif" font-weight="700">${labelText}</text>
       `;
     })
     .join("\n");
 
-  const footer = `
-    <rect x="24" y="${height - 88}" width="${Math.min(540, width - 48)}" height="56" fill="#111111" opacity="0.7" rx="14" />
-    <text x="44" y="${height - 56}" fill="#ffffff" font-size="18" font-family="Arial, sans-serif" font-weight="700">
-      OdontoX AI-assisted detection overlay
-    </text>
-  `;
-
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
       <image href="${dataUri}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="xMidYMid slice" />
-      <rect x="0" y="0" width="${width}" height="${height}" fill="#000000" opacity="0.08" />
       ${overlays}
-      ${footer}
     </svg>
   `.trim();
 
@@ -133,6 +165,11 @@ const buildReportPayload = ({
     y: detection.y,
     w: detection.w,
     h: detection.h,
+    // Segmentation polygon (normalized [x,y] pairs in image space). Used by
+    // the viewer modal and the PDF to render masks instead of rectangles.
+    points: Array.isArray(detection.points) ? detection.points : [],
+    mask_source: detection.mask_source || "unknown",
+    detected_at: new Date().toISOString(),
   })),
   disclaimer:
     "AI-generated findings are supportive insights and must be reviewed by a qualified dental professional.",
@@ -199,21 +236,49 @@ const persistAiRun = async ({ xrayId, aiResult }) => {
 
 const runAnalysisPipeline = async ({ xray, generatedBy }) => {
   const aiResult = await runMockYolo(xray.storage_path);
-  const summary = aiResult.summary || buildAnalysisSummary(aiResult.detections);
+
+  // Gate #2 (backend): strict production predicate.
+  //   - confidence >= MIN_DETECTION_CONFIDENCE
+  //   - mask_source ∈ ALLOWED_MASK_SOURCES (real segmentation only)
+  //   - polygon has >= MIN_POLYGON_VERTICES valid [x,y] pairs
+  // Nothing downstream (DB, chat payload, SVG, PDF, chat-stream) ever sees
+  // a detection that fails this predicate.
+  const rawDetections = Array.isArray(aiResult.detections) ? aiResult.detections : [];
+  const filteredDetections = rawDetections.filter(isProductionDetection);
+  const droppedCount = rawDetections.length - filteredDetections.length;
+  if (droppedCount > 0) {
+    console.info(
+      `[AI] Dropped ${droppedCount} detection(s) that failed the production gate (conf/mask_source/points)`
+    );
+  }
+
+  // Final-gate assertion: if anything non-production sneaks past, fail
+  // loudly rather than writing it to the DB.
+  for (const d of filteredDetections) {
+    if (!isProductionDetection(d)) {
+      throw new ApiError(
+        500,
+        "AI pipeline integrity error: non-production detection reached persistence gate"
+      );
+    }
+  }
+  const filteredResult = { ...aiResult, detections: filteredDetections };
+
+  const summary = aiResult.summary || buildAnalysisSummary(filteredDetections);
   const annotatedImagePath = createAnnotatedSvg({
     imagePath: path.resolve(process.cwd(), xray.storage_path),
-    detections: aiResult.detections,
+    detections: filteredDetections,
   });
   const aiRunId = await persistAiRun({
     xrayId: xray.id,
-    aiResult,
+    aiResult: filteredResult,
   });
 
   const reportPayload = buildReportPayload({
     xray,
     aiRunId,
     modelVersion: aiResult.model_version,
-    detections: aiResult.detections,
+    detections: filteredDetections,
     summary,
     annotatedImagePath,
   });
@@ -227,7 +292,7 @@ const runAnalysisPipeline = async ({ xray, generatedBy }) => {
   return {
     xray_id: xray.id,
     ai_run_id: aiRunId,
-    detections: aiResult.detections,
+    detections: filteredDetections,
     summary,
     report,
     annotated_image_path: annotatedImagePath,
@@ -279,6 +344,55 @@ const getAiRunDetections = async ({ runId, userId }) => {
   );
 
   return rows;
+};
+
+// Like getAiRunDetections, but returns the richer detection shape produced by
+// the analyze-xray pipeline — including normalized bbox `x, y, w, h`,
+// segmentation `points`, and `mask_source`. The `detections` table only
+// stores `condition_name + confidence`, so we recover the bbox information
+// from the matching report payload (which `runAnalysisPipeline` writes from
+// `buildReportPayload.findings`).
+//
+// Used by the AI treatment-plan endpoint: the Python gateway computes per-
+// detection severity from `area * confidence`, which requires bbox info.
+// When no matching report is found we degrade to the SQL detections so the
+// caller still gets condition_name + confidence and the Python side falls
+// back to confidence-only severity (still produces a valid clinical report).
+const getAiRunFindings = async ({ runId, userId }) => {
+  const run = await getAiRunById({ runId, userId });
+
+  // The link between a run and its full findings is the `ai_run_id` field
+  // embedded inside `reports.report_text` (a JSON blob). Multiple reports
+  // can exist for the same xray (re-runs), so we scan from newest first
+  // and pick the one whose payload references this exact runId.
+  const [reportRows] = await sequelize.query(
+    `
+    SELECT id, report_text
+    FROM reports
+    WHERE xray_id = :xrayId
+    ORDER BY id DESC
+    `,
+    {
+      replacements: { xrayId: run.xray_id },
+    }
+  );
+
+  for (const row of reportRows) {
+    let payload = null;
+    try {
+      payload = JSON.parse(row.report_text);
+    } catch (_err) {
+      continue;
+    }
+    if (!payload || Number(payload.ai_run_id) !== Number(runId)) continue;
+    if (!Array.isArray(payload.findings)) continue;
+    return payload.findings;
+  }
+
+  // Fallback: no matching report (older run, manual import, etc.). Return
+  // the SQL detections so the Python treatment-plan endpoint still has the
+  // minimum it needs (condition_name + confidence).
+  return getAiRunDetections({ runId, userId });
 };
 
 const analyzeXrayById = async ({ xrayId, userId }) => {
@@ -335,6 +449,10 @@ module.exports = {
   runAnalysisPipeline,
   getAiRunById,
   getAiRunDetections,
+  getAiRunFindings,
   analyzeXrayById,
   getLatestResultForXray,
+  MIN_DETECTION_CONFIDENCE,
+  detectionColor,
+  DETECTION_PALETTE,
 };

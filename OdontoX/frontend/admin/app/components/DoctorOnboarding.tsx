@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { CheckCircle, Lock, Stethoscope } from 'lucide-react';
 import { apiRequest } from '../../../app/lib/api';
-import { setStoredToken, setStoredUser } from '../../../app/lib/auth';
+import { setStoredToken, setStoredUser } from '../lib/auth';
 import imgLogo from "../../imports/HomeScreenFinishProfile/00a46689821f7494df2d25aa6b9afd3ca8cc7a2e.png";
 
 type Invitation = {

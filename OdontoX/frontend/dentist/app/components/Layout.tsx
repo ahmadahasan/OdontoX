@@ -1,6 +1,6 @@
 import { Navigate, Outlet, NavLink, Link, useNavigate } from 'react-router';
 import { Home, Users, Calendar, FileText, LogOut, MessageSquare, Mail } from 'lucide-react';
-import { clearStoredToken, getStoredToken, getStoredUser } from '../../../app/lib/auth';
+import { clearStoredToken, getStoredToken, getStoredUser } from '../lib/auth';
 import imgBe4Dd94603F94635Af36F0557Da9B75511 from '../../imports/HomeScreen/00a46689821f7494df2d25aa6b9afd3ca8cc7a2e.png';
 import imgEllipse9 from '../../imports/HomeScreen/54e46d4e5633b25d6d4cc1272bc7c76eb93a7474.png';
 

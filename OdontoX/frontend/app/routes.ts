@@ -7,6 +7,7 @@ import { ChatAssistantPage } from './components/ChatAssistantPage';
 import { CompleteProfilePage } from './components/CompleteProfilePage';
 import { ProfilePage } from './components/ProfilePage';
 import { UserHomePage } from './components/UserHomePage';
+import { UserAppointmentsPage } from './components/UserAppointmentsPage';
 
 export const router = createBrowserRouter([
   {
@@ -36,6 +37,10 @@ export const router = createBrowserRouter([
   {
     path: '/chat',
     Component: ChatAssistantPage,
+  },
+  {
+    path: '/appointments',
+    Component: UserAppointmentsPage,
   },
   {
     path: '/profile',

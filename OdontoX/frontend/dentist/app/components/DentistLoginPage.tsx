@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { LockKeyhole, Mail, Stethoscope } from 'lucide-react';
 import { ApiError, apiRequest } from '../../../app/lib/api';
-import { getStoredToken, getStoredUser, setStoredToken, setStoredUser } from '../../../app/lib/auth';
+import { getStoredToken, getStoredUser, setStoredToken, setStoredUser } from '../lib/auth';
 import imgLogo from "../../imports/HomeScreen/00a46689821f7494df2d25aa6b9afd3ca8cc7a2e.png";
 
 type LoginResponse = {

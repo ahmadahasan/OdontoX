@@ -1,3 +1,16 @@
+const normalizePoints = (raw) => {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const pt of raw) {
+    if (!Array.isArray(pt) || pt.length < 2) continue;
+    const x = Number(pt[0]);
+    const y = Number(pt[1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    out.push([x, y]);
+  }
+  return out;
+};
+
 const normalizeDetection = (item = {}) => ({
   condition_name: String(item.condition_name || item.condition || "Unknown"),
   confidence: Number(item.confidence || 0),
@@ -5,6 +18,8 @@ const normalizeDetection = (item = {}) => ({
   y: Number(item.y || 0),
   w: Number(item.w || 0),
   h: Number(item.h || 0),
+  points: normalizePoints(item.points),
+  mask_source: item.mask_source ? String(item.mask_source) : "unknown",
 });
 
 const normalizeXrayResult = (raw = {}) => {

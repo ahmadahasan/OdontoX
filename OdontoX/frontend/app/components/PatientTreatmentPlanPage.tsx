@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
+  CalendarCheck2,
   ClipboardList,
   Home,
   LogOut,
@@ -491,6 +492,9 @@ export function PatientTreatmentPlanPage() {
             </SidebarLink>
             <SidebarLink to="/messages" icon={<MessageCircle size={15} strokeWidth={1.8} />}>
               Messages
+            </SidebarLink>
+            <SidebarLink to="/appointments" icon={<CalendarCheck2 size={15} strokeWidth={1.8} />}>
+              View Appointments
             </SidebarLink>
             <div className="px-5 py-2 text-[11px] text-white/78">AI-Assistant</div>
             <button

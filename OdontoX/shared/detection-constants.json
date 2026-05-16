@@ -1,0 +1,16 @@
+{
+  "_comment": "SINGLE SOURCE OF TRUTH for AI detection visualisation + filtering. Loaded by OdontoX/backend/src/modules/ai/detection-constants.js, OdontoX/frontend/app/lib/detection-constants.ts, and python_ai_gateway/detection_constants.py. Do NOT redefine these values anywhere else.",
+  "MIN_DETECTION_CONFIDENCE": 0.6,
+  "ALLOWED_MASK_SOURCES": ["real_segmentation"],
+  "DETECTION_PALETTE": [
+    "#ef4444",
+    "#f97316",
+    "#facc15",
+    "#22c55e",
+    "#06b6d4",
+    "#3b82f6",
+    "#a855f7",
+    "#ec4899"
+  ],
+  "MIN_POLYGON_VERTICES": 3
+}

@@ -1,4 +1,5 @@
 const ApiError = require("../../utils/ApiError");
+const sequelize = require("../../config/db");
 const { ChatSession, Message } = require("../../models");
 const { createXray } = require("../xrays/xray.service");
 const { runAnalysisPipeline } = require("../ai/ai.service");
@@ -8,6 +9,7 @@ const {
   insertMessageRecord,
   listMessagesBySessionId,
 } = require("../messages/message.store");
+const { isProductionDetection } = require("../ai/detection-constants");
 
 const CHAT_CHANNEL = "support";
 const DEFAULT_CHAT_TITLE = "New chat";
@@ -328,6 +330,22 @@ const analyzeXray = async ({ chatId, userId, file }) => {
   });
 
   const report = analysis.report;
+
+  // Gate #4 (chat DB write): validate every finding one more time before
+  // persisting the chat message. Zero-leak policy: if anything slipped past
+  // the earlier gates, fail loudly rather than stamp it into the chat log.
+  const storedFindings = Array.isArray(report.payload.findings)
+    ? report.payload.findings
+    : [];
+  for (const f of storedFindings) {
+    if (!isProductionDetection(f)) {
+      throw new ApiError(
+        500,
+        "AI pipeline integrity error: non-production finding reached chat-message gate"
+      );
+    }
+  }
+
   const reportMessage = await insertMessageRecord({
     channel: CHAT_CHANNEL,
     receiverId: userId,
@@ -339,9 +357,12 @@ const analyzeXray = async ({ chatId, userId, file }) => {
       report_id: report.id,
       title: report.payload.title,
       summary: analysis.summary,
-      findings: report.payload.findings,
-      annotated_image_url: `/api/reports/${report.id}/annotated-image`,
-      pdf_export_url: `/api/reports/${report.id}/pdf`,
+      findings: storedFindings,
+      // URL-prefix root-cause fix: store relative-to-API paths only.
+      // Frontend `toApiUrl` prepends `VITE_API_BASE_URL` (which already ends
+      // with `/api`). Embedding `/api/...` here caused `/api/api/...` 404s.
+      annotated_image_url: `/reports/${report.id}/annotated-image`,
+      pdf_export_url: `/reports/${report.id}/pdf`,
       disclaimer: report.payload.disclaimer,
     },
   });
@@ -353,8 +374,8 @@ const analyzeXray = async ({ chatId, userId, file }) => {
     payload: {
       type: "analysis_export",
       report_id: report.id,
-      annotated_image_url: `/api/reports/${report.id}/annotated-image`,
-      pdf_export_url: `/api/reports/${report.id}/pdf`,
+      annotated_image_url: `/reports/${report.id}/annotated-image`,
+      pdf_export_url: `/reports/${report.id}/pdf`,
       note: "You can review the annotated output, download the PDF summary, and continue asking questions about this analysis.",
     },
   });
@@ -449,6 +470,88 @@ const createAgentMessage = async ({ chatId, userId, question }) => {
   };
 };
 
+// Shared helper: load the latest analysis context (detections + report) for
+// a given chat session. Used by both the JSON assistant-message handler and
+// the SSE chat-stream handler so the chatbot has access to the user's last
+// X-ray analysis even on the streaming code path.
+//
+// Fallback order:
+//   1. Latest `analysis_report` chat message in this session
+//   2. Any report row joined to an xray whose session_id matches this chat
+//      (covers edge cases where the message record was lost but the report
+//      + detections are still present in the DB).
+const findReportByChatSession = async ({ chatId, userId }) => {
+  const [rows] = await sequelize.query(
+    `
+    SELECT r.id AS report_id, r.xray_id
+    FROM reports r
+    JOIN xrays x ON x.id = r.xray_id
+    WHERE x.session_id = :chatId AND x.patient_id = :userId
+    ORDER BY r.id DESC
+    LIMIT 1
+    `,
+    { replacements: { chatId, userId } }
+  );
+  return rows.length ? rows[0] : null;
+};
+
+const loadLatestAnalysisForChat = async ({ chatId, userId }) => {
+  await getChatSession({ chatId, userId });
+
+  const sessionMessages = await listMessagesBySessionId({ sessionId: chatId });
+  const analysisMessages = sessionMessages
+    .filter((message) => message.content?.type === "analysis_report")
+    .sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+
+  let detections = [];
+  let report = null;
+
+  if (analysisMessages.length > 0) {
+    const latestAnalysis = analysisMessages[0];
+    if (Array.isArray(latestAnalysis.content.findings)) {
+      detections = latestAnalysis.content.findings;
+    }
+    if (latestAnalysis.content.xray_id) {
+      report = await getLatestReportForXray({
+        xrayId: latestAnalysis.content.xray_id,
+        userId,
+      });
+    }
+  }
+
+  // Fallback: no chat message, but the DB may still hold a report. Use it.
+  if (!report) {
+    const fallback = await findReportByChatSession({ chatId, userId });
+    if (fallback) {
+      try {
+        report = await getLatestReportForXray({
+          xrayId: fallback.xray_id,
+          userId,
+        });
+        if (!detections.length && Array.isArray(report?.payload?.findings)) {
+          detections = report.payload.findings;
+        }
+      } catch (err) {
+        console.warn(
+          `[AI] DB fallback report lookup failed for chat_id=${chatId}: ${err.message}`
+        );
+      }
+    }
+  }
+
+  // Gate: the chatbot must only reason over production-grade findings.
+  // Weak/bbox-only detections are stripped here so the RAG call never sees
+  // them, even if older rows exist in the DB.
+  detections = Array.isArray(detections)
+    ? detections.filter(isProductionDetection)
+    : [];
+
+  const chatHistory = buildChatHistoryWindow(sessionMessages, userId, null);
+  return { detections, report, chatHistory };
+};
+
 module.exports = {
   createChatSession,
   getUserChats,
@@ -457,4 +560,5 @@ module.exports = {
   getChatMessages,
   analyzeXray,
   createAgentMessage,
+  loadLatestAnalysisForChat,
 };

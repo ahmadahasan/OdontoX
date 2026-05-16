@@ -1,7 +1,7 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest } from "../lib/api";
-import { getStoredToken, getStoredUser, setStoredToken, setStoredUser } from "../lib/auth";
+import { setStoredToken, setStoredUser } from "../lib/auth";
 import { getGoogleClientId, signInWithGoogle } from "../lib/googleAuth";
 import { PublicSupportWidget } from "./PublicSupportWidget";
 
@@ -52,24 +52,11 @@ export function LoginFormPage() {
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const googleConfigured = Boolean(getGoogleClientId());
 
-  useEffect(() => {
-    if (!getStoredToken()) {
-      return;
-    }
-
-    const storedUser = getStoredUser();
-    if (storedUser?.role === "admin") {
-      navigate("/admin");
-      return;
-    }
-
-    if (storedUser?.role === "dentist") {
-      navigate("/dentist");
-      return;
-    }
-
-    navigate("/home");
-  }, [navigate]);
+  // NOTE: this page is the public/patient login entry (the "Use OdontoX AI
+  // tool" CTA on the landing page links here). We intentionally do NOT
+  // auto-redirect based on a stale `odontox_user` in localStorage — doing so
+  // would silently grant access to the admin dashboard from a non-admin
+  // entry point. Admin access is only via /admin/login.
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -33,7 +33,7 @@ Response contains message payload trio (`chat.service.js:364-373`):
 ## 3) Streaming Chat
 **POST** `/api/ai/chat-stream`
 
-Request body (`ai.controller.js:186-195`):
+Request body (`ai.controller.js:191-200`):
 ```json
 {"question":"...","chat_history":[{"role":"user","content":"..."}]}
 ```
@@ -49,13 +49,71 @@ Request:
 ```
 or
 ```json
-{"detections":[{"condition_name":"Caries","confidence":0.9}]}
+{"detections":[{"condition_name":"Caries","confidence":0.92,"x":0.1,"y":0.1,"w":0.4,"h":0.35}],"patient_age":27}
 ```
 
-Response (`ai.controller.js:174-178`):
+The `ai_run_id` path resolves to enriched findings (incl. bbox) via
+`getAiRunFindings` (`ai.service.js:361-396`). The inline `detections` array
+accepts any subset of `{condition_name, confidence, x, y, w, h, points}` —
+the planner uses bbox for area-weighted severity when present, otherwise
+falls back to confidence-only.
+
+Response (`ai.controller.js:180-184`, gateway `app.py:1727-1758`):
 ```json
-{"success":true,"message":"Treatment plan generated successfully","data":{"status":"success","ai_report":{},"daily_schedule":[]}}
+{
+  "success": true,
+  "message": "Treatment plan generated successfully",
+  "data": {
+    "status": "success",
+    "ai_report": {
+      "detected_issue": "Caries",
+      "procedures": [
+        "Emergency evaluation + pain management",
+        "Root canal treatment",
+        "Root canal obturation + temporary restoration",
+        "Permanent crown placement"
+      ],
+      "medications": ["prescribed medication as directed by your dentist"]
+    },
+    "daily_schedule": [
+      {"date": "2026-05-16", "tasks": ["Session 1: Emergency evaluation + pain management"]},
+      {"date": "2026-05-18", "tasks": ["Session 2: Root canal treatment"]}
+    ],
+    "clinical_report": {
+      "patient_age": 27,
+      "overall_risk": 3,
+      "patient_status": "Low Risk",
+      "findings": [
+        {"condition": "caries", "count": 1, "priority": "High",
+         "recommended_action": "Root canal / possible extraction",
+         "risk_score": 3, "max_confidence": 0.92}
+      ]
+    },
+    "estimated_sessions": 4,
+    "treatment_phases": ["Stabilization"],
+    "session_plan": [
+      {"session_number": 1, "phase": "Stabilization",
+       "target_condition": "Caries", "target_severity": "severe",
+       "target_count": 1,
+       "title": "Emergency evaluation + pain management",
+       "steps": ["Clinical examination and pain assessment", "..."],
+       "estimated_minutes": 30, "suggested_date": "2026-05-16",
+       "reasoning": "Severe decay can involve the dental pulp ..."}
+    ],
+    "estimated_duration": "approximately 4 weeks",
+    "priority_order": ["Caries (severe)"],
+    "follow_up_requirements": [
+      "6-month clinical and radiographic review",
+      "Annual periapical radiograph"
+    ],
+    "clinical_reasoning": "Severe finding(s) (caries) require urgent stabilization ..."
+  }
+}
 ```
+
+`ai_report`, `daily_schedule`, `clinical_report` are kept stable for the
+existing `ChatAssistantPage.tsx` UI. The other fields are additive — see
+`docs/flows/treatment_plan_flow.md` for the full planner architecture.
 
 ## 5) Internal AI Booking
 **POST** `/api/internal/ai-bookings`

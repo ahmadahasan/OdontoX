@@ -11,10 +11,72 @@ const mapSchedule = (schedule) => ({
   end_time: schedule.end_time,
   slot_duration: schedule.slot_duration,
   break_duration: schedule.break_duration,
+  break_start_time: schedule.break_start_time || null,
+  break_end_time: schedule.break_end_time || null,
   created_at: schedule.created_at,
   clinic_name: schedule.clinic?.name || null,
   dentist_name: schedule.dentist?.full_name || null,
 });
+
+// ─────────────────────────────────────────────────────────────────────
+// Schedule input validation. Accepts strings in "HH:MM" or "HH:MM:SS".
+// Returns the canonical 5-letter representation, or throws ApiError.
+const VALID_DAYS = new Set(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]);
+
+const toMinutes = (hhmm) => {
+  if (typeof hhmm !== "string") return null;
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(hhmm.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mi = Number(m[2]);
+  if (h < 0 || h > 23 || mi < 0 || mi > 59) return null;
+  return h * 60 + mi;
+};
+
+const validateScheduleWindow = ({
+  day_of_week,
+  start_time,
+  end_time,
+  break_start_time,
+  break_end_time,
+}) => {
+  if (day_of_week && !VALID_DAYS.has(String(day_of_week).toLowerCase())) {
+    throw new ApiError(
+      400,
+      `day_of_week must be one of: ${[...VALID_DAYS].join(", ")}`
+    );
+  }
+  const s = toMinutes(start_time);
+  const e = toMinutes(end_time);
+  if (s === null || e === null) {
+    throw new ApiError(400, "start_time and end_time must be HH:MM");
+  }
+  if (e <= s) {
+    throw new ApiError(400, "end_time must be after start_time");
+  }
+  // Break is optional; if either side is provided, BOTH must be supplied
+  // and the window must lie strictly inside the working hours.
+  const bs = break_start_time ? toMinutes(break_start_time) : null;
+  const be = break_end_time ? toMinutes(break_end_time) : null;
+  if ((bs !== null) !== (be !== null)) {
+    throw new ApiError(
+      400,
+      "break_start_time and break_end_time must be provided together"
+    );
+  }
+  if (bs !== null && be !== null) {
+    if (be <= bs) {
+      throw new ApiError(400, "break_end_time must be after break_start_time");
+    }
+    if (bs < s || be > e) {
+      throw new ApiError(
+        400,
+        "break window must lie inside working hours (start_time–end_time)"
+      );
+    }
+  }
+  return { breakMinutes: bs !== null && be !== null ? be - bs : null };
+};
 
 const mapTimeSlot = (slot) => ({
   id: Number(slot.id),
@@ -130,15 +192,30 @@ const createSchedule = async ({
   end_time,
   slot_duration,
   break_duration,
+  break_start_time,
+  break_end_time,
 }) => {
-  const schedule = await Schedule.create({
-    clinic_id,
-    dentist_id,
+  const { breakMinutes } = validateScheduleWindow({
     day_of_week,
     start_time,
     end_time,
+    break_start_time,
+    break_end_time,
+  });
+
+  const schedule = await Schedule.create({
+    clinic_id,
+    dentist_id,
+    day_of_week: String(day_of_week).toLowerCase(),
+    start_time,
+    end_time,
     slot_duration,
-    break_duration: break_duration || 5,
+    // break_duration kept for backward compat with old readers: derived from
+    // the explicit start/end window when present, otherwise the legacy field.
+    break_duration:
+      breakMinutes !== null ? breakMinutes : (break_duration || 0),
+    break_start_time: break_start_time || null,
+    break_end_time: break_end_time || null,
     created_at: new Date(),
   });
 
@@ -147,14 +224,26 @@ const createSchedule = async ({
 
 const updateSchedule = async ({ scheduleId, values }) => {
   const schedule = await getScheduleRecord(scheduleId);
-  await schedule.update({
-    clinic_id: values.clinic_id,
-    dentist_id: values.dentist_id,
+
+  const { breakMinutes } = validateScheduleWindow({
     day_of_week: values.day_of_week,
     start_time: values.start_time,
     end_time: values.end_time,
+    break_start_time: values.break_start_time,
+    break_end_time: values.break_end_time,
+  });
+
+  await schedule.update({
+    clinic_id: values.clinic_id,
+    dentist_id: values.dentist_id,
+    day_of_week: String(values.day_of_week).toLowerCase(),
+    start_time: values.start_time,
+    end_time: values.end_time,
     slot_duration: values.slot_duration,
-    break_duration: values.break_duration || 5,
+    break_duration:
+      breakMinutes !== null ? breakMinutes : (values.break_duration || 0),
+    break_start_time: values.break_start_time || null,
+    break_end_time: values.break_end_time || null,
   });
 
   return mapSchedule(await getScheduleRecord(scheduleId));

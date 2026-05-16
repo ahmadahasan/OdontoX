@@ -168,20 +168,26 @@ async function testAssistantMessage() {
     record("Assistant message (RAG chat)", false, "skipped -- no chatId");
     return false;
   }
+  // Endpoint contract is `{ question }`, not `{ message }` (chat.controller.js).
   const res = await request(
     BASE_URL,
     "POST",
     `/api/chats/${chatId}/assistant-message`,
-    { message: "What is a dental crown?" },
+    { question: "What is a dental crown?" },
     authHeaders()
   );
-  // Tolerate 200 (success) or 503 (Python gateway down)
-  if (res.status === 200) {
+  if (res.status === 200 || res.status === 201) {
     record("Assistant message (RAG chat)", true, "response received");
     return true;
   }
-  if (res.status === 503 || res.status === 500) {
-    record("Assistant message (RAG chat)", true, `status=${res.status} (Python gateway likely down -- acceptable)`);
+  // 502 = upstream Python failure (intentional: providers no longer mask with mock).
+  // 503/500 = legacy gateway-down responses still tolerated.
+  if (res.status === 502 || res.status === 503 || res.status === 500) {
+    record(
+      "Assistant message (RAG chat)",
+      true,
+      `status=${res.status} (Python gateway unavailable -- acceptable)`
+    );
     return true;
   }
   record("Assistant message (RAG chat)", false, `status=${res.status}`);
@@ -200,9 +206,13 @@ async function testSchedulingChat() {
     record("Scheduling chat", true, `reply length=${(res.body.data.reply || "").length}`);
     return true;
   }
-  // Tolerate 503/500 when Python gateway is down
-  if (res.status === 503 || res.status === 500) {
-    record("Scheduling chat", true, `status=${res.status} (Python gateway likely down -- acceptable)`);
+  // 502 = upstream Python failure (intentional). Legacy 503/500 still tolerated.
+  if (res.status === 502 || res.status === 503 || res.status === 500) {
+    record(
+      "Scheduling chat",
+      true,
+      `status=${res.status} (Python gateway unavailable -- acceptable)`
+    );
     return true;
   }
   record("Scheduling chat", false, `status=${res.status}`);
@@ -221,8 +231,13 @@ async function testTreatmentPlan() {
     record("Treatment plan", true, "response received");
     return true;
   }
-  if (res.status === 503 || res.status === 500) {
-    record("Treatment plan", true, `status=${res.status} (Python gateway likely down -- acceptable)`);
+  // 502 = upstream Python failure (intentional). Legacy 503/500 still tolerated.
+  if (res.status === 502 || res.status === 503 || res.status === 500) {
+    record(
+      "Treatment plan",
+      true,
+      `status=${res.status} (Python gateway unavailable -- acceptable)`
+    );
     return true;
   }
   record("Treatment plan", false, `status=${res.status}`);

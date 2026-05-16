@@ -1,5 +1,5 @@
 import { apiRequest } from "../../../app/lib/api";
-import { getStoredToken } from "../../../app/lib/auth";
+import { getStoredToken, getStoredUser } from "../lib/auth";
 
 type Envelope<T> = { success: boolean; data: T };
 
@@ -238,13 +238,7 @@ const textFromMessage = (row: any) => {
 
 const mapConversationMessage = (row: any): ConversationMessage => {
   const senderId = row.sender_id ? String(row.sender_id) : undefined;
-  const storedUser = (() => {
-    try {
-      return JSON.parse(window.localStorage.getItem("odontox_user") || "null");
-    } catch (_error) {
-      return null;
-    }
-  })();
+  const storedUser = getStoredUser();
 
   return {
     id: String(row.id),

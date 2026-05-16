@@ -36,20 +36,54 @@ def list_clinics(session: Session) -> list[dict]:
 
 
 def list_doctors(session: Session, search: str | None = None) -> list[dict]:
-    query = select(Doctor).where(Doctor.is_active.is_(True)).order_by(Doctor.full_name.asc())
-    if search:
-        token = f"%{search.strip()}%"
-        query = query.where(or_(Doctor.full_name.ilike(token), Doctor.specialty.ilike(token)))
+    """List active doctors with Arabic-aware name + specialty matching.
 
-    doctors = session.execute(query).scalars().all()
-    return [
-        {
-            "id": doctor.id,
-            "full_name": doctor.full_name,
-            "specialty": doctor.specialty,
-        }
-        for doctor in doctors
-    ]
+    Mirrors `list_doctors_mysql` so behaviour is consistent across PG and
+    MySQL read-through. The candidate expansion covers both transliterated
+    names (محمد → mohammad) and specialty aliases (تقويم → orthodontist).
+    """
+    if not search or not search.strip():
+        doctors = (
+            session.execute(
+                select(Doctor)
+                .where(Doctor.is_active.is_(True))
+                .order_by(Doctor.full_name.asc())
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            {"id": d.id, "full_name": d.full_name, "specialty": d.specialty}
+            for d in doctors
+        ]
+
+    from .mysql_read import _candidate_search_terms, _specialty_candidates
+
+    name_cands = _candidate_search_terms(search)
+    spec_cands = _specialty_candidates(search)
+    all_cands = list(dict.fromkeys([*name_cands, *spec_cands]))
+
+    seen: set[int] = set()
+    results: list[dict] = []
+    for cand in all_cands:
+        token = f"%{cand}%"
+        rows = (
+            session.execute(
+                select(Doctor)
+                .where(Doctor.is_active.is_(True))
+                .where(or_(Doctor.full_name.ilike(token), Doctor.specialty.ilike(token)))
+                .order_by(Doctor.full_name.asc())
+            )
+            .scalars()
+            .all()
+        )
+        for d in rows:
+            if d.id not in seen:
+                seen.add(d.id)
+                results.append(
+                    {"id": d.id, "full_name": d.full_name, "specialty": d.specialty}
+                )
+    return results
 
 
 def list_doctors_by_clinic(session: Session, clinic_id: int) -> list[dict]:
@@ -120,20 +154,123 @@ def get_doctor_profile(session: Session, doctor_id: int) -> dict | None:
 
 
 def resolve_doctor_by_name(session: Session, doctor_name: str) -> Doctor | None:
-    cleaned = doctor_name.strip()
+    """Find a doctor by name, with Arabic-script and partial-match tolerance.
+
+    Mirrors `resolve_doctor_by_name_mysql` so behaviour is consistent whether
+    the agent reads from the PG agent-local DB or the OdontoX MySQL source.
+    """
+    # Lazy import keeps the optional Arabic helpers out of the hot path when
+    # the user query is plain Latin and matches on the first try.
+    from .mysql_read import _candidate_search_terms
+
+    cleaned = (doctor_name or "").strip()
     if not cleaned:
         return None
 
-    exact = session.execute(
-        select(Doctor).where(Doctor.full_name.ilike(cleaned), Doctor.is_active.is_(True))
-    ).scalar_one_or_none()
-    if exact:
-        return exact
+    candidates = _candidate_search_terms(cleaned)
 
-    token = f"%{cleaned}%"
-    return session.execute(
-        select(Doctor).where(Doctor.full_name.ilike(token), Doctor.is_active.is_(True))
-    ).scalar_one_or_none()
+    # 1) exact case-insensitive on each candidate
+    for cand in candidates:
+        row = session.execute(
+            select(Doctor).where(
+                Doctor.full_name.ilike(cand), Doctor.is_active.is_(True)
+            )
+        ).scalar_one_or_none()
+        if row:
+            return row
+
+    # 2) substring LIKE on each candidate
+    for cand in candidates:
+        row = session.execute(
+            select(Doctor)
+            .where(Doctor.full_name.ilike(f"%{cand}%"), Doctor.is_active.is_(True))
+            .order_by(Doctor.full_name.asc())
+        ).scalar_one_or_none()
+        if row:
+            return row
+
+    # 3) token-AND match — every whitespace-separated piece must appear
+    for cand in candidates:
+        tokens = [tok for tok in cand.split() if tok]
+        if not tokens:
+            continue
+        stmt = select(Doctor).where(Doctor.is_active.is_(True))
+        for tok in tokens:
+            stmt = stmt.where(Doctor.full_name.ilike(f"%{tok}%"))
+        row = session.execute(stmt.order_by(Doctor.full_name.asc())).scalar_one_or_none()
+        if row:
+            return row
+
+    return None
+
+
+def resolve_clinic_by_name(session: Session, clinic_name: str) -> Clinic | None:
+    """Arabic-aware clinic lookup, parity with `resolve_clinic_by_name_mysql`."""
+    from .mysql_read import _candidate_search_terms
+
+    cleaned = (clinic_name or "").strip()
+    if not cleaned:
+        return None
+
+    candidates = _candidate_search_terms(cleaned)
+
+    for cand in candidates:
+        row = session.execute(
+            select(Clinic).where(Clinic.name.ilike(cand))
+        ).scalar_one_or_none()
+        if row:
+            return row
+
+    for cand in candidates:
+        row = session.execute(
+            select(Clinic).where(Clinic.name.ilike(f"%{cand}%")).order_by(Clinic.name.asc())
+        ).scalar_one_or_none()
+        if row:
+            return row
+
+    for cand in candidates:
+        tokens = [tok for tok in cand.split() if tok]
+        if not tokens:
+            continue
+        stmt = select(Clinic)
+        for tok in tokens:
+            stmt = stmt.where(Clinic.name.ilike(f"%{tok}%"))
+        row = session.execute(stmt.order_by(Clinic.name.asc())).scalar_one_or_none()
+        if row:
+            return row
+
+    return None
+
+
+def list_clinics_search(session: Session, search: str | None) -> list[dict]:
+    """List clinics, optionally filtered by an Arabic-aware name search."""
+    if not search or not search.strip():
+        return list_clinics(session)
+
+    from .mysql_read import _candidate_search_terms
+
+    seen: set[int] = set()
+    results: list[dict] = []
+    for cand in _candidate_search_terms(search):
+        rows = (
+            session.execute(
+                select(Clinic).where(Clinic.name.ilike(f"%{cand}%")).order_by(Clinic.name.asc())
+            )
+            .scalars()
+            .all()
+        )
+        for clinic in rows:
+            if clinic.id not in seen:
+                seen.add(clinic.id)
+                results.append(
+                    {
+                        "id": clinic.id,
+                        "name": clinic.name,
+                        "address": clinic.address,
+                        "location_url": clinic.location_url,
+                    }
+                )
+    return results
 
 
 def _get_rule_for_date(session: Session, doctor_id: int, target_date: date) -> DoctorAvailabilityRule | None:

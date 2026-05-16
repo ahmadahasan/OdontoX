@@ -60,7 +60,10 @@ router.use("/reviews", authMiddleware, requirePhoneMiddleware, reviewRoutes);
 router.use("/referrals", authMiddleware, requirePhoneMiddleware, referralRoutes);
 router.use("/reports", reportRoutes);
 router.use("/roles", authMiddleware, requirePhoneMiddleware, roleRoutes);
-router.use("/support", authMiddleware, requirePhoneMiddleware, supportRoutes);
+// Public support sub-paths (/support/public/*) must be reachable without JWT.
+// Auth + phone gating is applied per-route inside support.routes.js for the
+// /tickets/* sub-paths only.
+router.use("/support", supportRoutes);
 router.use("/treatment-plans", authMiddleware, requirePhoneMiddleware, treatmentPlanRoutes);
 router.use("/xrays", xrayRoutes);
 router.use("/internal", internalRoutes);

@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  CalendarCheck2,
   ClipboardList,
   Home,
   LogOut,
@@ -10,7 +11,7 @@ import {
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest, toApiUrl } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
-import { getDentalTip } from "../data/dentalTips";
+import { getDailyDentalTip } from "../data/dentalTips";
 
 type Profile = {
   first_name: string;
@@ -33,10 +34,77 @@ type Notification = {
   is_read?: boolean;
 };
 
+type Appointment = {
+  id: number;
+  dentist_name?: string | null;
+  slot_date?: string | null;
+  start_time?: string | null;
+  status?: string | null;
+};
+
+type MedicationSchedule = {
+  id: number;
+  name: string;
+  dosage?: string | null;
+  instructions?: string | null;
+  days: number[];
+  start_date?: string | null;
+  duration_days?: number;
+};
+
+type TodayScheduleItem = {
+  id: string;
+  kind: "medicine" | "appointment";
+  label: string;
+  detail: string;
+  sortKey: number;
+};
+
 type ApiEnvelope<T> = {
   success: boolean;
   data: T;
 };
+
+function parseDateOnly(value?: string | null) {
+  if (!value) return null;
+  const d = new Date(`${value}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function isMedicationScheduledToday(schedule: MedicationSchedule, today: Date) {
+  const start = parseDateOnly(schedule.start_date);
+  if (!start) return false;
+
+  const duration = Number(schedule.duration_days || 0);
+  if (!Number.isFinite(duration) || duration <= 0) return false;
+
+  const end = new Date(start);
+  end.setDate(start.getDate() + duration - 1);
+
+  const todayStart = new Date(today);
+  todayStart.setHours(0, 0, 0, 0);
+  if (todayStart < start || todayStart > end) return false;
+
+  if (!Array.isArray(schedule.days) || schedule.days.length === 0) return false;
+  return schedule.days.includes(todayStart.getDay());
+}
+
+function formatDateLabel(today: Date) {
+  return today.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "2-digit",
+    month: "2-digit",
+  });
+}
+
+function toTimeSortKey(startTime?: string | null) {
+  if (!startTime) return 9999;
+  const [hRaw, mRaw] = String(startTime).split(":");
+  const h = Number(hRaw);
+  const m = Number(mRaw);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return 9999;
+  return h * 60 + m;
+}
 
 function LogoMark() {
   return (
@@ -55,8 +123,11 @@ export function UserHomePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [chats, setChats] = useState<Chat[]>([]);
   const [clinicInvites, setClinicInvites] = useState<Notification[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [medicationSchedules, setMedicationSchedules] = useState<MedicationSchedule[]>([]);
   const [acceptingInviteId, setAcceptingInviteId] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [scheduleLoaded, setScheduleLoaded] = useState(false);
 
   useEffect(() => {
     if (!token) {
@@ -66,13 +137,27 @@ export function UserHomePage() {
 
     async function loadHome() {
       try {
-        const [profileResponse, chatsResponse, notificationsResponse] = await Promise.all([
+        const [
+          profileResponse,
+          chatsResponse,
+          notificationsResponse,
+          appointmentsResponse,
+          medicationSchedulesResponse,
+        ] = await Promise.all([
           apiRequest<ApiEnvelope<Profile>>("/profile", { token }),
           apiRequest<ApiEnvelope<Chat[]>>("/chats", { token }),
           apiRequest<ApiEnvelope<Notification[]>>("/notifications", { token }),
+          apiRequest<ApiEnvelope<Appointment[]>>("/appointments", { token }).catch(
+            () => ({ success: true, data: [] as Appointment[] }),
+          ),
+          apiRequest<ApiEnvelope<MedicationSchedule[]>>("/patients/me/medication-schedules", {
+            token,
+          }).catch(() => ({ success: true, data: [] as MedicationSchedule[] })),
         ]);
         setProfile(profileResponse.data);
         setChats(chatsResponse.data);
+        setAppointments(appointmentsResponse.data || []);
+        setMedicationSchedules(medicationSchedulesResponse.data || []);
         setClinicInvites(
           notificationsResponse.data.filter(
             (notification) => notification.type === "clinic_invite" && !notification.is_read,
@@ -87,6 +172,8 @@ export function UserHomePage() {
         }
 
         setError(requestError instanceof Error ? requestError.message : "Failed to load home.");
+      } finally {
+        setScheduleLoaded(true);
       }
     }
 
@@ -137,6 +224,42 @@ export function UserHomePage() {
     navigate("/login-form");
   }
 
+  const todayScheduleItems = useMemo(() => {
+    const today = new Date();
+    const todayIso = today.toISOString().slice(0, 10);
+    const dayLabel = formatDateLabel(today);
+
+    const medicineItems: TodayScheduleItem[] = medicationSchedules
+      .filter((schedule) => isMedicationScheduledToday(schedule, today))
+      .map((schedule, idx) => ({
+        id: `medicine-${schedule.id}`,
+        kind: "medicine",
+        label: schedule.name || "Medicine",
+        detail:
+          (schedule.dosage || schedule.instructions || `Scheduled for ${dayLabel}`).trim(),
+        // Medicine has no precise hour in current schema; keep deterministic order.
+        sortKey: 4000 + idx,
+      }));
+
+    const appointmentItems: TodayScheduleItem[] = appointments
+      .filter(
+        (appointment) =>
+          appointment.slot_date === todayIso &&
+          String(appointment.status || "").toLowerCase() !== "cancelled",
+      )
+      .map((appointment) => ({
+        id: `appointment-${appointment.id}`,
+        kind: "appointment",
+        label: `Clinic Visit - Dr. ${appointment.dentist_name || "Dentist"}`,
+        detail: appointment.start_time
+          ? `Today at ${String(appointment.start_time).slice(0, 5)}`
+          : `Today (${dayLabel})`,
+        sortKey: toTimeSortKey(appointment.start_time),
+      }));
+
+    return [...appointmentItems, ...medicineItems].sort((a, b) => a.sortKey - b.sortKey);
+  }, [appointments, medicationSchedules]);
+
   return (
     <div className="min-h-screen bg-[#050505] p-[6px] text-white">
       <div className="grid min-h-[calc(100vh-12px)] grid-cols-[180px_1fr] gap-4">
@@ -156,6 +279,10 @@ export function UserHomePage() {
             <Link to="/messages" className="flex h-9 items-center gap-2 border-t border-white/12 px-4 text-[13px] text-white/82 transition hover:bg-white/10 hover:text-white">
               <MessageCircle size={15} strokeWidth={1.8} />
               Messages
+            </Link>
+            <Link to="/appointments" className="flex h-9 items-center gap-2 border-t border-white/12 px-4 text-[13px] text-white/82 transition hover:bg-white/10 hover:text-white">
+              <CalendarCheck2 size={15} strokeWidth={1.8} />
+              View Appointments
             </Link>
             <div className="px-5 py-2 text-[11px] text-white/78">AI-Assistant</div>
             <button
@@ -251,7 +378,7 @@ export function UserHomePage() {
               <section className="rounded-md border border-white/50 px-6 py-5">
                 <h2 className="text-[13px] font-bold text-white/75">Todays Doctor tip</h2>
                 <p className="mx-auto mt-5 max-w-[260px] text-[12px] leading-4 text-white/45">
-                  {getDentalTip(profile?.date_of_birth)}
+                  {getDailyDentalTip(profile?.date_of_birth)}
                 </p>
               </section>
 
@@ -275,14 +402,26 @@ export function UserHomePage() {
             <section className="flex min-h-[250px] flex-col rounded-md border border-white/50 px-7 py-5">
               <h2 className="text-[13px] font-bold text-white/75">What&apos;s on your schedule Today?</h2>
               <div className="flex flex-1 items-center justify-center text-center text-[11px] leading-4 text-white/42">
-                {profile?.phone ? (
+                {!scheduleLoaded ? (
+                  "Loading your schedule..."
+                ) : todayScheduleItems.length > 0 ? (
                   <div className="space-y-3">
-                    <div className="rounded-lg border border-white/50 px-8 py-4 font-bold text-white/75">Medicine 1</div>
-                    <div className="rounded-lg border border-rose-300/70 px-8 py-4 font-bold text-white/75">Medicine 2</div>
-                    <div className="rounded-lg border border-violet-300/70 px-8 py-4 font-bold text-white/75">Clinic Visit</div>
+                    {todayScheduleItems.slice(0, 5).map((item) => (
+                      <div
+                        key={item.id}
+                        className={`rounded-lg px-8 py-4 font-bold text-white/80 ${
+                          item.kind === "appointment"
+                            ? "border border-violet-300/70"
+                            : "border border-white/50"
+                        }`}
+                      >
+                        <p>{item.label}</p>
+                        <p className="mt-1 text-[10px] font-medium text-white/60">{item.detail}</p>
+                      </div>
+                    ))}
                   </div>
                 ) : (
-                  "Register to a clinic to unlock your medical schedule"
+                  "No schedule items for today."
                 )}
               </div>
             </section>

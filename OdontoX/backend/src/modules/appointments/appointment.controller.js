@@ -20,8 +20,17 @@ const getSchedules = asyncHandler(async (req, res) => {
 });
 
 const createScheduleHandler = asyncHandler(async (req, res) => {
-  const { clinic_id, dentist_id, day_of_week, start_time, end_time, slot_duration, break_duration } =
-    req.body;
+  const {
+    clinic_id,
+    dentist_id,
+    day_of_week,
+    start_time,
+    end_time,
+    slot_duration,
+    break_duration,
+    break_start_time,
+    break_end_time,
+  } = req.body;
   if (!clinic_id || !dentist_id || !day_of_week || !start_time || !end_time || !slot_duration) {
     throw new ApiError(400, "Missing required schedule fields");
   }
@@ -33,6 +42,8 @@ const createScheduleHandler = asyncHandler(async (req, res) => {
     end_time,
     slot_duration,
     break_duration,
+    break_start_time,
+    break_end_time,
   });
   res.status(201).json({ success: true, message: "Schedule created successfully", data });
 });

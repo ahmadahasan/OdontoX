@@ -3,7 +3,8 @@ const Joi = require("joi");
 const updateProfileSchema = Joi.object({
   first_name: Joi.string().trim().min(2).max(60).required(),
   last_name: Joi.string().trim().min(2).max(60).required(),
-  email: Joi.string().email().required(),
+  // TLD whitelist disabled (matches auth.validation.js); see comment there.
+  email: Joi.string().email({ tlds: { allow: false } }).required(),
   phone: Joi.string().trim().min(7).max(20).allow("", null).optional(),
   date_of_birth: Joi.date().iso().max("now").allow("", null).optional(),
 });

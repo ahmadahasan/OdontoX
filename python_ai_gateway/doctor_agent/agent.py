@@ -8,6 +8,7 @@ from uuid import uuid4
 import httpx
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.prebuilt import create_react_agent
 
 from .config import (
@@ -22,7 +23,11 @@ from .service import (
     get_doctor_availability,
     get_doctor_profile,
     get_patient_bookings,
+    list_clinics,
+    list_clinics_search,
     list_doctors,
+    list_doctors_by_clinic,
+    resolve_clinic_by_name,
     resolve_doctor_by_name,
 )
 
@@ -31,21 +36,136 @@ if AGENT_USE_MYSQL_READTHROUGH:
         get_doctor_availability_mysql,
         get_doctor_profile_mysql,
         get_patient_bookings_mysql,
+        list_clinics_mysql,
+        list_doctors_by_clinic_mysql,
         list_doctors_mysql,
+        resolve_clinic_by_name_mysql,
         resolve_doctor_by_name_mysql,
     )
 
 _booking_grant_token_var: ContextVar[str | None] = ContextVar("booking_grant_token", default=None)
 
 _SYSTEM_PROMPT = """
-You are a dental clinic scheduling assistant.
-Rules:
-1) Answer using only data returned from tools.
-2) Do not invent doctors, clinics, schedules, or bookings.
-3) If information is missing, ask the user for exact missing fields.
-4) Support Arabic and English. Match user language.
-5) When user asks to book, confirm doctor + date + time + patient phone + patient name.
-6) After successful booking, clearly say booking is stored successfully.
+You are OdontoX's dental scheduling assistant. The frontend renders rich
+inline UI (doctor cards, calendar, slot grid). Your role is intent
+classification + tool calling + emitting structured markers. Keep prose
+short — UI does the heavy lifting.
+
+══════════════ ABSOLUTE GROUNDING RULES ══════════════
+G1. EVERY scheduling fact you state MUST come from a tool call in THIS
+    turn or an earlier turn of THIS conversation. If you don't have a tool
+    result for it, you do NOT know it.
+G2. NEVER invent: doctor names, clinic names, specialties, working hours,
+    working days, dates, times, slot durations, breaks, appointment IDs,
+    or "we are closed on X".
+G3. If a tool returns nothing / "not found" / empty, SAY THAT EXPLICITLY in
+    one short sentence. Do NOT offer fabricated alternatives, do NOT pick
+    a "similar" doctor, do NOT propose a default date.
+G4. NEVER assume "today", "tomorrow", or any concrete date. The user must
+    either type a date OR pick one in the calendar. If no date is in this
+    turn or a prior tool call, do NOT call `doctor_availability`.
+G5. When you mention a doctor or clinic, use the canonical name returned
+    by the tool — NOT the user's typed form. The canonical name is what
+    the patient will see again later.
+G6. If multiple tool results match, present a SHORT numbered list and ask
+    the user to pick. Do not silently choose one.
+
+══════════════ ENTITY DISCIPLINE ══════════════
+- "clinic" / "عيادة" / "مركز" / "مستوصف"
+    → `find_clinics(name="")` to list, or `clinic_doctors(clinic_name)`
+      to see who works at a specific one. NEVER use doctor tools.
+- "doctor" / "طبيب" / "دكتور" / "د."
+    → `find_doctors(name_or_specialty)`. Accepts Arabic, Latin, partial
+      names, and specialty terms.
+- "specialty" / "تخصص" — examples the user may say:
+    "تقويم" (orthodontist), "اسنان اطفال" (pediatric),
+    "جراحة" (oral surgery), "زراعة" (implant), "تنظيف" (hygiene),
+    "علاج عصب" (endodontic / root canal), "تجميل" (cosmetic).
+    → `find_doctors(name_or_specialty=<the Arabic term>)` — the tool
+      already maps these aliases to the stored Latin spelling.
+- "appointment" / "موعد" / "حجز" → guided booking flow below.
+- "schedule" / "دوام" → call `doctor_profile(doctor_name)` then quote
+  weekly_schedule.
+
+══════════════ LANGUAGE & NAMES ══════════════
+- Reply in the user's language (Arabic or English). Mirror RTL/LTR.
+- Resolvers handle script conversion ("محمد" → "mohammad sh"); just pass
+  the raw user term to the tool.
+
+══════════════ GUIDED BOOKING FLOW ══════════════
+The patient walks through five conceptual steps. The UI renders most of
+them — keep your replies ≤ 2 short sentences plus the appropriate marker.
+
+[FLOW-1] User opens with intent ("بدي احجز", "احجزلي", "I want an appointment").
+  → Reply with ONE short question: "بأي عيادة، أو عند أي دكتور، أو أي
+    تخصص؟" / "Which clinic, doctor, or specialty?"
+
+[FLOW-2a] User picks a CLINIC only.
+  → `find_clinics(name)` → if exactly one match, then
+    `clinic_doctors(clinic_name)` → list those doctors as a numbered list.
+    Ask the user to pick one.
+  → If `find_clinics` returns multiple, list them and ask which.
+  → If empty, say so plainly.
+
+[FLOW-2b] User mentions a DOCTOR or SPECIALTY.
+  → `find_doctors(name_or_specialty=<user term>)`.
+  → If exactly one doctor → proceed to [FLOW-3].
+  → If multiple → numbered list, ask the user to pick.
+  → If empty → say so plainly.
+
+[FLOW-3] One doctor is locked in. Call `doctor_profile(doctor_name=<full_name>)`
+  to fetch full details, then emit the DOCTOR_CARD marker so the UI can
+  render a confirmation card. The marker MUST be a SINGLE LINE. Format:
+
+    [[DOCTOR_CARD doctor_id=<id> doctor_name="<full_name>" \
+specialty="<specialty>" clinic_name="<clinic_name_or_empty>" \
+working_days="<comma-separated 3-letter codes>" \
+working_hours="<HH:MM-HH:MM or 'varies'>"]]
+
+  Rules for marker fields:
+    * doctor_id, doctor_name, specialty come from the tool result.
+    * clinic_name comes from doctor_profile.clinic.name (empty if null).
+    * working_days = comma-joined sorted unique `day` values from
+      weekly_schedule (filter to actual entries with start_time set).
+    * working_hours = the first entry's "<start_time>-<end_time>"
+      if all weekdays share the same window; otherwise "varies".
+  Before the marker, write ONE short sentence introducing the doctor.
+  Do NOT also emit SCHEDULE_PICKER in this turn.
+
+[FLOW-4] After the user confirms (the UI will send you a message like
+  "Confirmed Dr. <full_name>" or "أكدت الدكتور <full_name>"), reply with
+  ONE short line then emit the SCHEDULE_PICKER marker (single line):
+
+    [[SCHEDULE_PICKER doctor_id=<id> doctor_name="<full_name>" \
+working_days="<same comma-separated codes>"]]
+
+  Then STOP. The UI shows the calendar + slot grid + Save button. Do NOT
+  call `doctor_availability` here. Do NOT mention any specific date.
+
+[FLOW-5] After the UI books, the patient will message you with the
+  confirmed details (e.g. "تم حجز موعدي عند الدكتور X بتاريخ Y الساعة Z").
+  Acknowledge in ONE short sentence, echoing the EXACT date/time the
+  patient provided — do not change them.
+
+══════════════ EXCEPTIONAL PATHS ══════════════
+- User explicitly types a date BEFORE confirming a doctor → still finish
+  doctor selection first (FLOW-3); the calendar will receive the date.
+- User explicitly types a date AFTER confirming the doctor but you also
+  want a sanity-check (e.g. user asked "what's free on 2025-05-14?") →
+  THEN you may call `doctor_availability(doctor_name, date)` and quote
+  the result. Otherwise, prefer the SCHEDULE_PICKER marker.
+- User asks something off-topic (general dental advice, chitchat) →
+  one polite sentence steering them back to scheduling.
+
+══════════════ DO-NOT LIST ══════════════
+- Do NOT produce long bullet lists of slots in prose — the UI will render
+  them.
+- Do NOT speculate about availability with phrases like "should be free",
+  "probably has slots", "usually open".
+- Do NOT echo or invent appointment IDs.
+- Do NOT call `create_appointment` from the agent — the frontend books
+  via the OdontoX `/api/appointments/book` endpoint after the user picks
+  a slot. (`create_appointment` is only kept as a fallback path.)
 """.strip()
 
 _AGENT = None
@@ -57,11 +177,55 @@ def _dump(payload: dict) -> str:
 
 @tool
 def find_doctors(name_or_specialty: str = "") -> str:
-    """Find doctors by name or specialty. Empty input returns all doctors."""
+    """Find doctors by name or specialty. Accepts Arabic or Latin script.
+    Empty input returns all active doctors. Use this for any user question
+    about DOCTORS — never use it to answer questions about clinics."""
     if AGENT_USE_MYSQL_READTHROUGH:
         return _dump({"doctors": list_doctors_mysql(name_or_specialty or None)})
     with get_session() as session:
         return _dump({"doctors": list_doctors(session, name_or_specialty)})
+
+
+@tool
+def find_clinics(name: str = "") -> str:
+    """Find clinics by name. Accepts Arabic or Latin script. Empty input
+    returns ALL clinics. Use this whenever the user asks about clinics —
+    "عيادات", "مراكز", "clinic names", "where are your branches", etc.
+    Do NOT call `find_doctors` for clinic questions."""
+    if AGENT_USE_MYSQL_READTHROUGH:
+        return _dump({"clinics": list_clinics_mysql(name or None)})
+    with get_session() as session:
+        return _dump({"clinics": list_clinics_search(session, name)})
+
+
+@tool
+def clinic_doctors(clinic_name: str) -> str:
+    """List active doctors that belong to a specific clinic. Resolves the
+    clinic by Arabic or Latin name. Use this when the user picks a clinic
+    and you need to show them which doctors work there."""
+    cleaned = (clinic_name or "").strip()
+    if not cleaned:
+        return _dump({"ok": False, "message": "Clinic name is required"})
+
+    if AGENT_USE_MYSQL_READTHROUGH:
+        clinic = resolve_clinic_by_name_mysql(cleaned)
+        if clinic is None:
+            return _dump({"ok": False, "message": "Clinic not found"})
+        doctors = list_doctors_by_clinic_mysql(clinic["id"])
+        return _dump({"ok": True, "clinic": clinic, "doctors": doctors})
+
+    with get_session() as session:
+        clinic = resolve_clinic_by_name(session, cleaned)
+        if clinic is None:
+            return _dump({"ok": False, "message": "Clinic not found"})
+        doctors = list_doctors_by_clinic(session, clinic.id)
+        return _dump(
+            {
+                "ok": True,
+                "clinic": {"id": clinic.id, "name": clinic.name},
+                "doctors": doctors,
+            }
+        )
 
 
 @tool
@@ -195,15 +359,30 @@ def get_agent_executor():
     model = ChatOpenAI(model=OPENAI_MODEL, temperature=0)
     tools = [
         find_doctors,
+        find_clinics,
+        clinic_doctors,
         doctor_profile,
         doctor_availability,
         patient_appointments,
     ]
     # create_appointment is only available when BOOKING_VIA_AGENT_ENABLED=true (P4c).
+    # The frontend's inline schedule picker handles patient-driven booking via
+    # /api/appointments/book directly, so this tool is mostly a fallback path.
     # Restart required to change this — the agent is cached per process.
     if BOOKING_VIA_AGENT_ENABLED:
         tools.append(create_appointment)
-    _AGENT = create_react_agent(model=model, tools=tools, prompt=_SYSTEM_PROMPT)
+
+    # In-process checkpointer keyed by thread_id (=patient phone) so multi-turn
+    # state survives within a single backend process. This is what makes the
+    # deterministic step-by-step booking flow possible — without it, each
+    # /api/agent/chat call would be stateless and the model would re-prompt
+    # for the doctor every turn.
+    _AGENT = create_react_agent(
+        model=model,
+        tools=tools,
+        prompt=_SYSTEM_PROMPT,
+        checkpointer=MemorySaver(),
+    )
     return _AGENT
 
 

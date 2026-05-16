@@ -1,6 +1,6 @@
 import { Outlet, Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { Home, Building2, Users, LogOut, Search } from 'lucide-react';
-import { clearStoredToken, getStoredToken, getStoredUser } from '../../../app/lib/auth';
+import { clearStoredToken, getStoredToken, getStoredUser } from '../lib/auth';
 import imgLogo from "../../imports/HomeScreenFinishProfile/00a46689821f7494df2d25aa6b9afd3ca8cc7a2e.png";
 import imgProfile from "../../imports/HomeScreenFinishProfile/54e46d4e5633b25d6d4cc1272bc7c76eb93a7474.png";
 

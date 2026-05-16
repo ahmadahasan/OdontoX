@@ -7,6 +7,10 @@ const { createNotification } = require("./notification.service");
 const bookSchema = Joi.object({
   slot_id: Joi.number().integer().positive().required(),
   patient_id: Joi.number().integer().positive().optional(),
+  // Defence-in-depth: the AI scheduling UI sends the dentist_id the user
+  // confirmed, so we can reject a stale or tampered slot_id whose dentist
+  // doesn't match what the patient actually picked.
+  dentist_id: Joi.number().integer().positive().optional(),
 });
 
 const bookAppointment = async ({ actorId, payload }) => {
@@ -25,6 +29,50 @@ const bookAppointment = async ({ actorId, payload }) => {
   await assertCanAccessPatient(actor, patientId);
 
   return sequelize.transaction(async (transaction) => {
+    // Read-then-validate-then-claim. The conditional UPDATE below is what
+    // makes the claim race-safe; the pre-flight read just lets us reject
+    // obvious mismatches with a clear 4xx instead of a generic 409.
+    const preflightSlot = await TimeSlot.findByPk(value.slot_id, { transaction });
+    if (!preflightSlot) {
+      throw new ApiError(404, "Time slot not found");
+    }
+
+    // 1) dentist must match the one the patient actually confirmed in the UI.
+    if (
+      value.dentist_id &&
+      preflightSlot.dentist_id != null &&
+      Number(preflightSlot.dentist_id) !== Number(value.dentist_id)
+    ) {
+      throw new ApiError(400, "Slot does not belong to the selected doctor");
+    }
+
+    // 2) past slots cannot be booked. Compare DATEs only — same-day
+    //    bookings are allowed because the slot's start_time may still be
+    //    in the future today.
+    const slotDateStr = preflightSlot.slot_date
+      ? String(preflightSlot.slot_date).slice(0, 10)
+      : null;
+    if (slotDateStr) {
+      const today = new Date();
+      const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+      if (slotDateStr < todayStr) {
+        throw new ApiError(400, "Slot is in the past");
+      }
+    }
+
+    // 3) only "appointment" slots are bookable. `type` is allowed to be
+    //    NULL on legacy rows; only reject explicit break/unavailable.
+    if (
+      preflightSlot.type &&
+      String(preflightSlot.type).toLowerCase() !== "appointment"
+    ) {
+      throw new ApiError(409, "Slot is not bookable (break or unavailable)");
+    }
+
+    // 4) atomic claim — only succeeds if the slot is still 'available'.
+    //    This is what protects against concurrent patients racing for the
+    //    same slot; the conditional `WHERE status='available'` makes the
+    //    UPDATE a single MySQL row lock.
     const [result] = await sequelize.query(
       `
       UPDATE time_slots

@@ -6,8 +6,9 @@ Central engineering brain for OdontoX.
 OdontoX is a multi-service dental platform with:
 - React/Vite frontend shells (`/`, `/admin`, `/dentist`) (`OdontoX/frontend/main.tsx:14-20`)
 - Node/Express API mounted under `/api` (`OdontoX/backend/src/app.js:24`)
-- FastAPI AI gateway (`python_ai_gateway/app.py:53`)
-- LangGraph scheduling agent mounted at `/ai/scheduling-agent` (`python_ai_gateway/app.py:807-810`)
+- FastAPI AI gateway (`python_ai_gateway/app.py:70`)
+- Multi-session treatment planner inside the gateway (`python_ai_gateway/app.py:792-1758`)
+- LangGraph scheduling agent mounted at `/ai/scheduling-agent` (`python_ai_gateway/app.py:1760+`)
 
 ## Why
 Use this file as the single entry for onboarding, debugging, production support, and AI-agent task routing.

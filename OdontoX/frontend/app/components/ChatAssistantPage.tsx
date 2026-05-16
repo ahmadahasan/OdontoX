@@ -1,5 +1,5 @@
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Calendar,
@@ -18,6 +18,8 @@ import {
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest, toApiUrl } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
+import { XrayViewerModal } from "./XrayViewerModal";
+import { isProductionDetection } from "../lib/detection-constants";
 
 type Chat = {
   id: number;
@@ -40,9 +42,26 @@ type MessageContent =
   | {
       type: "analysis_report";
       report_id: number;
+      xray_id?: number;
+      ai_run_id?: number;
       title: string;
       summary: string;
-      findings: Array<{ condition_name: string; confidence: number }>;
+      findings: Array<{
+        condition_name: string;
+        confidence: number;
+        // Bounding box (normalised) — metadata only. It is NOT used to
+        // synthesize any rendered shape. All render paths (viewer, PDF,
+        // annotated SVG) use `points` exclusively and reject anything
+        // without a valid segmentation polygon.
+        x?: number;
+        y?: number;
+        w?: number;
+        h?: number;
+        // Segmentation polygon (normalised [x,y] pairs in image space).
+        points?: Array<[number, number]>;
+        mask_source?: string;
+        detected_at?: string;
+      }>;
       annotated_image_url: string;
       pdf_export_url: string;
       disclaimer: string;
@@ -150,14 +169,130 @@ function SidebarAction({
   );
 }
 
+// Authenticated image loader: the report/annotated-image endpoints sit
+// behind JWT auth, and a bare <img src> can't carry the Authorization
+// header. We fetch the bytes ourselves and render via an Object URL.
+function AuthedImage({
+  url,
+  token,
+  alt,
+  className,
+}: {
+  url: string;
+  token: string | null;
+  alt: string;
+  className?: string;
+}) {
+  const [blobUrl, setBlobUrl] = useState<string>("");
+  const [error, setError] = useState<string>("");
+
+  useEffect(() => {
+    if (!url || !token) {
+      setBlobUrl("");
+      return;
+    }
+    let cancelled = false;
+    let created = "";
+    setBlobUrl("");
+    setError("");
+    (async () => {
+      try {
+        const res = await fetch(toApiUrl(url), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        created = URL.createObjectURL(blob);
+        if (!cancelled) setBlobUrl(created);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "load failed");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (created) URL.revokeObjectURL(created);
+    };
+  }, [url, token]);
+
+  if (error) {
+    return (
+      <div className={`${className || ""} flex items-center justify-center text-[10px] text-rose-300`}>
+        Preview unavailable
+      </div>
+    );
+  }
+  if (!blobUrl) {
+    return (
+      <div className={`${className || ""} animate-pulse bg-white/5`} aria-label={`Loading ${alt}`} />
+    );
+  }
+  return (
+    <img
+      src={blobUrl}
+      alt={alt}
+      className={className}
+      // Static preview only: no interaction (per UX spec). Interaction is
+      // limited to the explicit "View output" modal.
+      style={{ pointerEvents: "none", userSelect: "none" }}
+      draggable={false}
+    />
+  );
+}
+
+// Authed PDF download — fetch with Authorization, then trigger a browser
+// download via a Blob URL. Avoids leaking the token into the URL.
+async function downloadAuthedPdf({
+  url,
+  token,
+  filename,
+}: {
+  url: string;
+  token: string;
+  filename: string;
+}) {
+  const res = await fetch(toApiUrl(url), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    let detail = "";
+    try {
+      const j = await res.json();
+      detail = j?.message || j?.detail || "";
+    } catch {
+      detail = await res.text();
+    }
+    throw new Error(detail || `Failed to export PDF (HTTP ${res.status})`);
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  // Give the browser a tick to start the download before revoking.
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
 function MessageCard({
   message,
+  token,
+  onOpenViewer,
+  onExportPdf,
   onGeneratePlan,
   generatingPlan,
+  pdfExportingReportId,
 }: {
   message: ChatMessage;
+  token: string | null;
+  onOpenViewer: (content: Extract<MessageContent, { type: "analysis_report" }>) => void;
+  onExportPdf: (reportId: number) => void;
   onGeneratePlan?: (aiRunId: number) => void;
   generatingPlan?: boolean;
+  pdfExportingReportId?: number | null;
 }) {
   const isUser = message.sender_type === "user";
   const bubbleClass = isUser
@@ -165,21 +300,33 @@ function MessageCard({
     : "mr-auto border-white/20 bg-white/10";
 
   if (message.content.type === "analysis_report") {
+    // Defensive: use the shared `isProductionDetection` predicate so the
+    // chat bubble obeys the EXACT same contract as the viewer and the PDF.
+    // Anything without a valid real-segmentation polygon or with
+    // sub-threshold confidence is dropped silently here.
+    const strongFindings = message.content.findings.filter(isProductionDetection);
     return (
       <div className={`max-w-[820px] rounded-[28px] border p-5 ${bubbleClass}`}>
         <div className="space-y-4">
           <div className="grid gap-5 lg:grid-cols-[240px_1fr]">
-            <img
-              src={toApiUrl(message.content.annotated_image_url)}
-              alt="Annotated X-ray"
-              className="h-[220px] w-full rounded-[24px] border border-white/15 bg-black/25 object-cover"
-            />
+            {/* Static thumbnail — pointer-events disabled inside AuthedImage. */}
+            <div
+              className="h-[220px] w-full overflow-hidden rounded-[24px] border border-white/15 bg-black/25"
+              aria-hidden="true"
+            >
+              <AuthedImage
+                url={message.content.annotated_image_url}
+                token={token}
+                alt="Annotated X-ray preview"
+                className="h-full w-full object-cover"
+              />
+            </div>
             <div>
               <p className="text-[28px] font-bold text-white">{message.content.title}</p>
               <p className="mt-3 text-sm leading-6 text-white/75">{message.content.summary}</p>
 
               <div className="mt-4 flex flex-wrap gap-2">
-                {message.content.findings.map((finding, index) => (
+                {strongFindings.map((finding, index) => (
                   <span
                     key={`${finding.condition_name}-${index}`}
                     className="rounded-full border border-white/20 px-3 py-1 text-xs text-white/85"
@@ -187,25 +334,37 @@ function MessageCard({
                     {finding.condition_name} ({Math.round(finding.confidence * 100)}%)
                   </span>
                 ))}
+                {strongFindings.length === 0 ? (
+                  <span className="rounded-full border border-white/20 px-3 py-1 text-xs text-white/55">
+                    No high-confidence findings
+                  </span>
+                ) : null}
               </div>
 
               <div className="mt-5 flex flex-wrap gap-3">
-                <a
-                  href={toApiUrl(message.content.annotated_image_url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-full border border-white/35 px-4 py-2 text-sm text-white transition hover:bg-white/10"
+                <button
+                  type="button"
+                  disabled={strongFindings.length === 0}
+                  onClick={() =>
+                    onOpenViewer({
+                      ...(message.content as Extract<MessageContent, { type: "analysis_report" }>),
+                      findings: strongFindings,
+                    })
+                  }
+                  className="rounded-full border border-white/35 px-4 py-2 text-sm text-white transition hover:bg-white/10 disabled:opacity-40"
                 >
                   View output
-                </a>
-                <a
-                  href={toApiUrl(message.content.pdf_export_url)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded-full border border-white/35 px-4 py-2 text-sm text-white transition hover:bg-white/10"
+                </button>
+                <button
+                  type="button"
+                  disabled={pdfExportingReportId === message.content.report_id}
+                  onClick={() => onExportPdf(message.content.report_id)}
+                  className="rounded-full border border-white/35 px-4 py-2 text-sm text-white transition hover:bg-white/10 disabled:opacity-50"
                 >
-                  Export PDF
-                </a>
+                  {pdfExportingReportId === message.content.report_id
+                    ? "Exporting…"
+                    : "Export PDF"}
+                </button>
                 {onGeneratePlan && "ai_run_id" in message.content && (
                   <button
                     type="button"
@@ -236,22 +395,14 @@ function MessageCard({
       <div className={`max-w-[420px] rounded-[24px] border p-4 ${bubbleClass}`}>
         <p className="text-sm leading-6 text-white/80">{message.content.note}</p>
         <div className="mt-4 flex gap-3">
-          <a
-            href={toApiUrl(message.content.annotated_image_url)}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-full border border-white/35 px-4 py-2 text-sm text-white"
+          <button
+            type="button"
+            disabled={pdfExportingReportId === message.content.report_id}
+            onClick={() => onExportPdf(message.content.report_id)}
+            className="rounded-full border border-white/35 px-4 py-2 text-sm text-white transition hover:bg-white/10 disabled:opacity-50"
           >
-            Image
-          </a>
-          <a
-            href={toApiUrl(message.content.pdf_export_url)}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-full border border-white/35 px-4 py-2 text-sm text-white"
-          >
-            PDF
-          </a>
+            {pdfExportingReportId === message.content.report_id ? "Exporting…" : "Export PDF"}
+          </button>
         </div>
       </div>
     );
@@ -336,11 +487,555 @@ function MessageCard({
 
 type ChatMode = "assistant" | "scheduling";
 
+// Day-of-week ENUM matching MySQL `schedules.day_of_week`. Used to gate
+// calendar cells AND to render readable labels in the doctor card.
+const SCHEDULE_DOW_CODES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+const DOW_LABEL_EN: Record<string, string> = {
+  sun: "Sun", mon: "Mon", tue: "Tue", wed: "Wed",
+  thu: "Thu", fri: "Fri", sat: "Sat",
+};
+
+// The two structured markers the agent can emit. They drive the inline UI
+// surfaces (doctor confirmation card, calendar + slot grid) while keeping
+// the visible chat text short.
+type DoctorCardContext = {
+  doctorId: number;
+  doctorName: string;
+  specialty?: string;
+  clinicName?: string;
+  workingDays: string[]; // lowercase 3-letter codes, e.g. ["mon","wed","fri"]
+  workingHours?: string; // "HH:MM-HH:MM" or "varies"
+};
+
+type SchedulePickerContext = {
+  doctorId: number;
+  doctorName: string;
+  workingDays: string[]; // same shape as above
+};
+
 type SchedulingMessage = {
   id: number;
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "system";
   text: string;
+  card?: DoctorCardContext | null;
+  picker?: SchedulePickerContext | null;
 };
+
+type SchedulingTimeSlot = {
+  id: number;
+  dentist_id?: number | null;
+  clinic_id?: number | null;
+  clinic_name?: string | null;
+  slot_date?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  status?: string | null;
+  type?: string | null;
+};
+
+// Permissive key=value parser used by both marker types. Tolerates quoted
+// values (single + double) and bare tokens. Unknown keys are kept so we
+// can pass them through unchanged for forward compatibility.
+function _parseMarkerAttrs(inner: string): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  const kvRe = /(\w+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s]+))/g;
+  let m: RegExpExecArray | null;
+  while ((m = kvRe.exec(inner)) !== null) {
+    attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? m[4] ?? "";
+  }
+  return attrs;
+}
+
+function _parseWorkingDays(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[,\s]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => (SCHEDULE_DOW_CODES as readonly string[]).includes(s));
+}
+
+// Strip both marker types out of the reply text in a single pass and
+// return the parsed contexts. The agent is expected to emit at most one
+// of each per turn; if multiple are present we keep the first occurrence.
+function extractSchedulingMarkers(text: string): {
+  text: string;
+  card: DoctorCardContext | null;
+  picker: SchedulePickerContext | null;
+} {
+  const cardRe = /\[\[\s*DOCTOR_CARD\s+([^\]]+?)\s*\]\]/i;
+  const pickerRe = /\[\[\s*SCHEDULE_PICKER\s+([^\]]+?)\s*\]\]/i;
+
+  let card: DoctorCardContext | null = null;
+  const cardMatch = text.match(cardRe);
+  if (cardMatch) {
+    const attrs = _parseMarkerAttrs(cardMatch[1]);
+    const doctorId = Number(attrs.doctor_id);
+    if (Number.isFinite(doctorId) && doctorId > 0) {
+      card = {
+        doctorId,
+        doctorName: attrs.doctor_name || "",
+        specialty: attrs.specialty || undefined,
+        clinicName: attrs.clinic_name || undefined,
+        workingDays: _parseWorkingDays(attrs.working_days),
+        workingHours: attrs.working_hours || undefined,
+      };
+    }
+  }
+
+  let picker: SchedulePickerContext | null = null;
+  const pickerMatch = text.match(pickerRe);
+  if (pickerMatch) {
+    const attrs = _parseMarkerAttrs(pickerMatch[1]);
+    const doctorId = Number(attrs.doctor_id);
+    if (Number.isFinite(doctorId) && doctorId > 0) {
+      picker = {
+        doctorId,
+        doctorName: attrs.doctor_name || "",
+        workingDays: _parseWorkingDays(attrs.working_days),
+      };
+    }
+  }
+
+  const cleaned = text.replace(cardRe, "").replace(pickerRe, "").trim();
+  return { text: cleaned, card, picker };
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// DoctorCard
+// ─────────────────────────────────────────────────────────────────────────
+// Rendered when the agent emits a [[DOCTOR_CARD ...]] marker. It shows the
+// canonical doctor identity (name, specialty, clinic, working days/hours,
+// avatar) and a single "Confirm Doctor" button that sends a synthetic
+// confirmation message back to the agent so the SCHEDULE_PICKER step can
+// open. The card refuses to render when the marker is missing the
+// doctor_id so an invalid marker silently degrades to plain text.
+
+function DoctorCard({
+  card,
+  onConfirm,
+}: {
+  card: DoctorCardContext;
+  onConfirm: (text: string) => void;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+
+  const avatarUrl = toApiUrl(`/profile/picture/${card.doctorId}`);
+  const initials = (card.doctorName || "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0]?.toUpperCase() || "")
+    .join("") || "?";
+
+  const dayList = card.workingDays
+    .slice()
+    .sort(
+      (a, b) =>
+        SCHEDULE_DOW_CODES.indexOf(a as (typeof SCHEDULE_DOW_CODES)[number]) -
+        SCHEDULE_DOW_CODES.indexOf(b as (typeof SCHEDULE_DOW_CODES)[number]),
+    )
+    .map((d) => DOW_LABEL_EN[d] || d)
+    .join(", ");
+
+  return (
+    <div className="w-full max-w-[640px] rounded-[24px] border border-white/25 bg-white/5 p-5">
+      <div className="flex items-start gap-4">
+        {imgFailed ? (
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white/15 text-[16px] font-bold text-white/90">
+            {initials}
+          </div>
+        ) : (
+          <img
+            src={avatarUrl}
+            alt={card.doctorName}
+            onError={() => setImgFailed(true)}
+            className="h-14 w-14 shrink-0 rounded-full bg-white/10 object-cover"
+          />
+        )}
+        <div className="flex-1">
+          <p className="text-[15px] font-semibold text-white/95">
+            Dr. {card.doctorName || `#${card.doctorId}`}
+          </p>
+          {card.specialty ? (
+            <p className="mt-0.5 text-[12px] text-white/70">{card.specialty}</p>
+          ) : null}
+          {card.clinicName ? (
+            <p className="mt-1 text-[11px] text-white/55">📍 {card.clinicName}</p>
+          ) : null}
+        </div>
+      </div>
+
+      {(dayList || card.workingHours) ? (
+        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] text-white/65">
+          {dayList ? (
+            <>
+              <dt className="text-white/45">Working days</dt>
+              <dd className="text-right text-white/85">{dayList}</dd>
+            </>
+          ) : null}
+          {card.workingHours ? (
+            <>
+              <dt className="text-white/45">Working hours</dt>
+              <dd className="text-right tabular-nums text-white/85">
+                {card.workingHours}
+              </dd>
+            </>
+          ) : null}
+        </dl>
+      ) : null}
+
+      <div className="mt-4 flex items-center justify-end gap-2">
+        <button
+          type="button"
+          disabled={confirmed}
+          onClick={() => {
+            setConfirmed(true);
+            // Echo a deterministic phrase the agent prompt is trained to
+            // recognize as "doctor confirmed", so the next reply emits the
+            // SCHEDULE_PICKER marker. The phrase is intentionally bilingual
+            // so the model picks up the cue regardless of UI language.
+            const phrase = `Confirmed Dr. ${card.doctorName} (id=${card.doctorId}) — أكدت الدكتور ${card.doctorName}.`;
+            onConfirm(phrase);
+          }}
+          className="rounded-full border border-white/40 bg-white px-5 py-2 text-[13px] font-semibold text-black transition hover:bg-white/85 disabled:opacity-45"
+        >
+          {confirmed ? "Confirming…" : "Confirm Doctor"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// CalendarPicker
+// ─────────────────────────────────────────────────────────────────────────
+// Self-contained month-grid date picker. Disables past dates and (when a
+// non-empty `workingDayCodes` set is provided) dates the doctor doesn't
+// work on, based on the same 3-letter ENUM the backend stores. Empty
+// workingDayCodes means "no constraint" — every future date is selectable.
+
+function CalendarPicker({
+  value,
+  onChange,
+  workingDayCodes,
+  minDate,
+}: {
+  value: string | null;
+  onChange: (iso: string) => void;
+  workingDayCodes: Set<string>;
+  minDate: string;
+}) {
+  const initialMonth = useMemo(() => {
+    const ref = value ? new Date(value) : new Date(minDate);
+    return new Date(ref.getFullYear(), ref.getMonth(), 1);
+  }, [value, minDate]);
+
+  const [viewMonth, setViewMonth] = useState<Date>(initialMonth);
+
+  const minDateObj = useMemo(() => {
+    const d = new Date(minDate);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }, [minDate]);
+
+  // Build a fixed 6×7 grid starting from the Sunday on or before the 1st
+  // of the displayed month. Keeps each row vertically aligned regardless
+  // of how the month wraps.
+  const cells = useMemo(() => {
+    const firstOfMonth = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1);
+    const startOffset = firstOfMonth.getDay(); // 0 (Sun) .. 6 (Sat)
+    const gridStart = new Date(firstOfMonth);
+    gridStart.setDate(1 - startOffset);
+
+    const result: Array<{
+      iso: string;
+      day: number;
+      inMonth: boolean;
+      disabled: boolean;
+      selected: boolean;
+      isToday: boolean;
+    }> = [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(gridStart);
+      d.setDate(gridStart.getDate() + i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const inMonth = d.getMonth() === viewMonth.getMonth();
+      const dayCode = SCHEDULE_DOW_CODES[d.getDay()];
+      const isPast = d < minDateObj;
+      const isWorking = workingDayCodes.size === 0 || workingDayCodes.has(dayCode);
+      const disabled = isPast || !isWorking || !inMonth;
+      result.push({
+        iso,
+        day: d.getDate(),
+        inMonth,
+        disabled,
+        selected: iso === value,
+        isToday: d.getTime() === today.getTime(),
+      });
+    }
+    return result;
+  }, [viewMonth, value, workingDayCodes, minDateObj]);
+
+  const monthLabel = viewMonth.toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
+
+  return (
+    <div className="rounded-[16px] border border-white/20 bg-white/[0.03] p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <button
+          type="button"
+          aria-label="Previous month"
+          onClick={() =>
+            setViewMonth(
+              new Date(viewMonth.getFullYear(), viewMonth.getMonth() - 1, 1),
+            )
+          }
+          className="rounded-md px-2 py-1 text-[13px] text-white/75 hover:bg-white/10"
+        >
+          ‹
+        </button>
+        <p className="text-[13px] font-semibold text-white/90">{monthLabel}</p>
+        <button
+          type="button"
+          aria-label="Next month"
+          onClick={() =>
+            setViewMonth(
+              new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1),
+            )
+          }
+          className="rounded-md px-2 py-1 text-[13px] text-white/75 hover:bg-white/10"
+        >
+          ›
+        </button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-[10px] uppercase tracking-wide text-white/45">
+        {SCHEDULE_DOW_CODES.map((d) => (
+          <div key={d}>{DOW_LABEL_EN[d]}</div>
+        ))}
+      </div>
+      <div className="mt-1 grid grid-cols-7 gap-1">
+        {cells.map((cell, idx) => {
+          const base =
+            "h-9 rounded-[8px] text-[12px] tabular-nums transition focus:outline-none focus:ring-1 focus:ring-white/40";
+          let cls = base;
+          if (!cell.inMonth) {
+            cls += " text-white/15";
+          } else if (cell.selected) {
+            cls += " bg-white text-black font-semibold";
+          } else if (cell.disabled) {
+            cls += " cursor-not-allowed text-white/25 line-through";
+          } else {
+            cls += " bg-white/5 text-white/85 hover:bg-white/15";
+            if (cell.isToday) cls += " ring-1 ring-emerald-300/60";
+          }
+          return (
+            <button
+              key={idx}
+              type="button"
+              disabled={cell.disabled}
+              aria-label={cell.iso}
+              onClick={() => !cell.disabled && onChange(cell.iso)}
+              className={cls}
+            >
+              {cell.day}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// SchedulePickerCard
+// ─────────────────────────────────────────────────────────────────────────
+// Renders the inline calendar + slot grid + Save button. Uses ONLY real
+// availability from `/api/slots`. Sends `dentist_id` along with `slot_id`
+// on book so the backend can defend against tampered slot ids.
+
+function SchedulePickerCard({
+  token,
+  picker,
+  onBooked,
+}: {
+  token: string;
+  picker: SchedulePickerContext;
+  onBooked: (summary: string) => void;
+}) {
+  const todayIso = useMemo(() => {
+    const t = new Date();
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  }, []);
+  const workingDayCodes = useMemo(
+    () => new Set(picker.workingDays),
+    [picker.workingDays],
+  );
+
+  const [date, setDate] = useState<string | null>(null);
+  const [slots, setSlots] = useState<SchedulingTimeSlot[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [selectedSlotId, setSelectedSlotId] = useState<number | null>(null);
+  const [booking, setBooking] = useState(false);
+  const [bookError, setBookError] = useState("");
+  const [done, setDone] = useState(false);
+
+  useEffect(() => {
+    if (!date) {
+      setSlots([]);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setLoadError("");
+    setSelectedSlotId(null);
+
+    apiRequest<ApiEnvelope<SchedulingTimeSlot[]>>(
+      `/slots?dentist_id=${encodeURIComponent(String(picker.doctorId))}&date=${encodeURIComponent(date)}`,
+      { token },
+    )
+      .then((resp) => {
+        if (cancelled) return;
+        const sorted = [...resp.data].sort((a, b) =>
+          String(a.start_time || "").localeCompare(String(b.start_time || "")),
+        );
+        setSlots(sorted);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLoadError(err instanceof Error ? err.message : "Failed to load slots.");
+        setSlots([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [date, picker.doctorId, token]);
+
+  const isAvailable = (slot: SchedulingTimeSlot) =>
+    (slot.status || "").toLowerCase() === "available" &&
+    (slot.type || "appointment").toLowerCase() === "appointment";
+
+  async function confirmBooking() {
+    if (!selectedSlotId || booking || !date) return;
+    setBooking(true);
+    setBookError("");
+    try {
+      await apiRequest<ApiEnvelope<{ id: number }>>("/appointments/book", {
+        method: "POST",
+        token,
+        headers: { "Content-Type": "application/json" },
+        // dentist_id is sent so the backend can reject a tampered slot_id
+        // that belongs to a different doctor. See appointment-booking
+        // service's preflight check.
+        body: JSON.stringify({
+          slot_id: selectedSlotId,
+          dentist_id: picker.doctorId,
+        }),
+      });
+      const slot = slots.find((s) => s.id === selectedSlotId);
+      const startTime = (slot?.start_time || "").slice(0, 5);
+      const summary = `تم حجز موعدك عند الدكتور ${picker.doctorName} بتاريخ ${date} الساعة ${startTime}.`;
+      setDone(true);
+      onBooked(summary);
+    } catch (err) {
+      setBookError(err instanceof Error ? err.message : "Failed to book the slot.");
+    } finally {
+      setBooking(false);
+    }
+  }
+
+  if (done) return null;
+
+  return (
+    <div className="w-full max-w-[640px] rounded-[24px] border border-white/25 bg-white/5 p-5">
+      <p className="text-[13px] font-semibold text-white/85">
+        Schedule with Dr. {picker.doctorName || `#${picker.doctorId}`}
+      </p>
+      <p className="mt-1 text-[11px] text-white/55">
+        Pick a date below, then choose an available (green) slot. Red slots
+        are already booked or blocked.
+      </p>
+
+      <div className="mt-4">
+        <CalendarPicker
+          value={date}
+          onChange={setDate}
+          workingDayCodes={workingDayCodes}
+          minDate={todayIso}
+        />
+      </div>
+
+      <div className="mt-4 min-h-[48px]">
+        {!date ? (
+          <p className="text-[12px] text-white/55">
+            Pick a date to see available slots.
+          </p>
+        ) : loading ? (
+          <p className="text-[12px] text-white/55">Loading slots…</p>
+        ) : loadError ? (
+          <p className="text-[12px] text-rose-300">{loadError}</p>
+        ) : slots.length === 0 ? (
+          <p className="text-[12px] text-white/55">
+            No slots configured for this date.
+          </p>
+        ) : (
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {slots.map((slot) => {
+              const available = isAvailable(slot);
+              const selected = slot.id === selectedSlotId;
+              const cls = available
+                ? selected
+                  ? "border-emerald-300 bg-emerald-500 text-white"
+                  : "border-emerald-400/60 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30"
+                : "cursor-not-allowed border-rose-400/40 bg-rose-500/15 text-rose-200/80";
+              return (
+                <button
+                  key={slot.id}
+                  type="button"
+                  disabled={!available}
+                  onClick={() => available && setSelectedSlotId(slot.id)}
+                  title={
+                    available
+                      ? "Available"
+                      : `Unavailable (${slot.status || slot.type || "blocked"})`
+                  }
+                  className={`rounded-[10px] border px-2 py-2 text-center text-[12px] tabular-nums transition ${cls}`}
+                >
+                  {(slot.start_time || "").slice(0, 5) || "--:--"}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {bookError ? (
+        <p className="mt-3 text-[12px] text-rose-300">{bookError}</p>
+      ) : null}
+
+      <div className="mt-4 flex items-center justify-end gap-3">
+        <button
+          type="button"
+          onClick={confirmBooking}
+          disabled={!selectedSlotId || booking}
+          className="rounded-full border border-white/40 bg-white px-5 py-2 text-[13px] font-semibold text-black transition hover:bg-white/85 disabled:opacity-45"
+        >
+          {booking ? "Booking…" : "Save / Confirm"}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function ChatAssistantPage() {
   const navigate = useNavigate();
@@ -360,6 +1055,9 @@ export function ChatAssistantPage() {
   const [schedulingMessages, setSchedulingMessages] = useState<SchedulingMessage[]>([]);
   const [schedulingInput, setSchedulingInput] = useState("");
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const [viewerReport, setViewerReport] =
+    useState<Extract<MessageContent, { type: "analysis_report" }> | null>(null);
+  const [pdfExportingReportId, setPdfExportingReportId] = useState<number | null>(null);
 
   async function refreshChats(nextActiveChatId?: number | null) {
     if (!token) {
@@ -572,6 +1270,11 @@ export function ChatAssistantPage() {
             },
             body: JSON.stringify({
               question: input.trim(),
+              // Tell the backend which chat session this is so it can attach
+              // the latest X-ray analysis context (detections + report) from
+              // the DB. Without chat_id the streaming RAG path had no access
+              // to stored AI results and replied "no results found".
+              chat_id: activeChatId,
               chat_history: messages
                 .filter((m) => m.sender_type === "user" || m.sender_type === "assistant")
                 .slice(-16)
@@ -669,6 +1372,23 @@ export function ChatAssistantPage() {
     setSelectedFile(event.target.files?.[0] || null);
   }
 
+  async function handleExportPdf(reportId: number) {
+    if (!token || pdfExportingReportId !== null) return;
+    setPdfExportingReportId(reportId);
+    setError("");
+    try {
+      await downloadAuthedPdf({
+        url: `/reports/${reportId}/pdf`,
+        token,
+        filename: `odontox-report-${reportId}.pdf`,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "PDF export failed");
+    } finally {
+      setPdfExportingReportId(null);
+    }
+  }
+
   async function handleGenerateTreatmentPlan(aiRunId: number) {
     if (!token || generatingPlan) {
       return;
@@ -710,17 +1430,14 @@ export function ChatAssistantPage() {
     }
   }
 
-  async function handleSchedulingSend(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (!token || sending || !schedulingInput.trim()) {
+  async function sendSchedulingMessage(rawText: string) {
+    if (!token || sending || !rawText.trim()) {
       return;
     }
 
-    const userText = schedulingInput.trim();
+    const userText = rawText.trim();
     setSending(true);
     setError("");
-    setSchedulingInput("");
 
     const userMsg: SchedulingMessage = { id: Date.now(), role: "user", text: userText };
     setSchedulingMessages((current) => [...current, userMsg]);
@@ -736,10 +1453,13 @@ export function ChatAssistantPage() {
         },
       );
 
+      const { text: cleanedText, card, picker } = extractSchedulingMarkers(response.data.reply);
       const assistantMsg: SchedulingMessage = {
         id: Date.now() + 1,
         role: "assistant",
-        text: response.data.reply,
+        text: cleanedText || response.data.reply,
+        card,
+        picker,
       };
       setSchedulingMessages((current) => [...current, assistantMsg]);
     } catch (requestError) {
@@ -751,6 +1471,16 @@ export function ChatAssistantPage() {
     } finally {
       setSending(false);
     }
+  }
+
+  async function handleSchedulingSend(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!schedulingInput.trim()) {
+      return;
+    }
+    const userText = schedulingInput.trim();
+    setSchedulingInput("");
+    await sendSchedulingMessage(userText);
   }
 
   return (
@@ -903,13 +1633,49 @@ export function ChatAssistantPage() {
                       {schedulingMessages.map((msg) => (
                         <div
                           key={msg.id}
-                          className={`max-w-[640px] rounded-[24px] border px-5 py-4 ${
-                            msg.role === "user"
-                              ? "ml-auto border-white/40 bg-white/15"
-                              : "mr-auto border-white/20 bg-white/10"
+                          className={`flex flex-col gap-3 ${
+                            msg.role === "user" ? "items-end" : "items-start"
                           }`}
                         >
-                          <p className="whitespace-pre-wrap text-sm leading-6 text-white/90">{msg.text}</p>
+                          {msg.text ? (
+                            <div
+                              className={`max-w-[640px] rounded-[24px] border px-5 py-4 ${
+                                msg.role === "user"
+                                  ? "border-white/40 bg-white/15"
+                                  : msg.role === "system"
+                                    ? "border-emerald-300/40 bg-emerald-500/10"
+                                    : "border-white/20 bg-white/10"
+                              }`}
+                            >
+                              <p className="whitespace-pre-wrap text-sm leading-6 text-white/90">{msg.text}</p>
+                            </div>
+                          ) : null}
+                          {msg.card ? (
+                            <DoctorCard
+                              key={`card-${msg.id}`}
+                              card={msg.card}
+                              onConfirm={(text) => {
+                                void sendSchedulingMessage(text);
+                              }}
+                            />
+                          ) : null}
+                          {msg.picker && token ? (
+                            <SchedulePickerCard
+                              key={`picker-${msg.id}`}
+                              token={token}
+                              picker={msg.picker}
+                              onBooked={(summary) => {
+                                setSchedulingMessages((current) => [
+                                  ...current,
+                                  {
+                                    id: Date.now(),
+                                    role: "system",
+                                    text: summary,
+                                  },
+                                ]);
+                              }}
+                            />
+                          ) : null}
                         </div>
                       ))}
                       <div ref={messagesEndRef} />
@@ -926,14 +1692,14 @@ export function ChatAssistantPage() {
                       <textarea
                         value={schedulingInput}
                         onChange={(event) => setSchedulingInput(event.target.value)}
-                        placeholder="Ask about doctors, availability, or your appointments..."
+                        placeholder="Ask about clinics, doctors, or say 'I want to book' / بدي احجز موعد"
                         className="min-h-[64px] w-full resize-none bg-transparent text-[12px] text-white outline-none placeholder:text-white/45"
                       />
 
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[9px] text-white/45">
                           <Calendar size={14} strokeWidth={1.7} className="inline mr-1" />
-                          Scheduling mode (read-only)
+                          Scheduling mode
                         </span>
 
                         <button
@@ -960,7 +1726,7 @@ export function ChatAssistantPage() {
                   </form>
 
                   <p className="mt-5 text-center text-[10px] text-white/45">
-                    Scheduling assistant helps you find doctors and check availability. Booking will be enabled soon.
+                    Once you confirm a doctor, an inline calendar will open for you to pick a date and slot.
                   </p>
                 </div>
               </>
@@ -1011,8 +1777,12 @@ export function ChatAssistantPage() {
                         <MessageCard
                           key={`${message.id}-${message.sender_type}`}
                           message={message}
+                          token={token}
+                          onOpenViewer={setViewerReport}
+                          onExportPdf={handleExportPdf}
                           onGeneratePlan={handleGenerateTreatmentPlan}
                           generatingPlan={generatingPlan}
+                          pdfExportingReportId={pdfExportingReportId}
                         />
                       ))}
                       {streamingText && (
@@ -1074,6 +1844,27 @@ export function ChatAssistantPage() {
           </div>
         </main>
       </div>
+
+      {/* Interactive X-ray viewer (modal) — opened by "View output" in MessageCard.
+          Prefer the raw X-ray as the background so the modal renders dynamic
+          segmentation polygons on top with full hover/click interactivity.
+          Falls back to the pre-baked annotated SVG when no xray_id is present. */}
+      {viewerReport && token ? (
+        <XrayViewerModal
+          open={true}
+          onClose={() => setViewerReport(null)}
+          token={token}
+          imageUrl={
+            viewerReport.xray_id
+              ? `/xrays/${viewerReport.xray_id}/file`
+              : viewerReport.annotated_image_url
+          }
+          detections={viewerReport.findings}
+          title={viewerReport.title}
+          summary={viewerReport.summary}
+          reportId={viewerReport.report_id}
+        />
+      ) : null}
     </div>
   );
 }

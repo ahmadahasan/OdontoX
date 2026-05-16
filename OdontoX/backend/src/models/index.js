@@ -251,6 +251,11 @@ const Schedule = sequelize.define(
     end_time: { type: DataTypes.TIME, allowNull: true },
     slot_duration: { type: DataTypes.INTEGER, allowNull: true },
     break_duration: { type: DataTypes.INTEGER, allowNull: true },
+    // Explicit break window inside the working hours. break_duration is kept
+    // for backward compatibility with existing readers and is derived from
+    // these two columns when both are provided.
+    break_start_time: { type: DataTypes.TIME, allowNull: true },
+    break_end_time: { type: DataTypes.TIME, allowNull: true },
     created_at: { type: DataTypes.DATE, allowNull: true },
   },
   { tableName: "schedules", timestamps: false }

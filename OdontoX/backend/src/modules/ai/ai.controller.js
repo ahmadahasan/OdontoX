@@ -3,10 +3,12 @@ const ApiError = require("../../utils/ApiError");
 const {
   analyzeXray,
   createAgentMessage,
+  loadLatestAnalysisForChat,
 } = require("../chats/chat.service");
 const {
   getAiRunById,
   getAiRunDetections,
+  getAiRunFindings,
   analyzeXrayById,
   getLatestResultForXray,
 } = require("./ai.service");
@@ -148,7 +150,11 @@ const generateTreatmentPlanHandler = asyncHandler(async (req, res) => {
     if (!Number.isFinite(runId) || runId <= 0) {
       throw new ApiError(400, "ai_run_id must be a positive integer");
     }
-    detections = await getAiRunDetections({
+    // Prefer the report findings (which include normalized bbox + polygon
+    // points) over the bare SQL `detections` rows so the Python treatment-
+    // plan endpoint can compute area-weighted severity. `getAiRunFindings`
+    // gracefully degrades to SQL detections if no matching report exists.
+    detections = await getAiRunFindings({
       runId,
       userId: req.user.id,
     });
@@ -183,15 +189,51 @@ const generateTreatmentPlanHandler = asyncHandler(async (req, res) => {
 const { streamDentalAssistantReply } = require("./providers/chatbot.provider");
 
 const chatStreamHandler = asyncHandler(async (req, res) => {
-  const { question, chat_history: chatHistory } = req.body || {};
+  const {
+    question,
+    chat_history: chatHistory,
+    chat_id: chatIdRaw,
+  } = req.body || {};
 
   if (!question || !question.trim()) {
     throw new ApiError(400, "question is required");
   }
 
+  // When chat_id is provided, load the latest X-ray analysis context from the
+  // DB so the streaming chatbot can answer questions like "explain my x-ray"
+  // or "summarize the findings". Without this lookup the streaming path had
+  // no access to stored AI results.
+  let detections = [];
+  let report = null;
+  let serverHistory = null;
+  const chatId = Number(chatIdRaw);
+  if (Number.isFinite(chatId) && chatId > 0) {
+    try {
+      const ctx = await loadLatestAnalysisForChat({
+        chatId,
+        userId: req.user.id,
+      });
+      detections = ctx.detections;
+      report = ctx.report;
+      serverHistory = ctx.chatHistory;
+    } catch (err) {
+      // Treat "no session" / "no analysis yet" as soft failures: the chatbot
+      // still streams a general answer. Hard auth/perm errors propagate.
+      if (err && err.statusCode && err.statusCode >= 500) throw err;
+      console.warn(
+        `[AI Stream] No analysis context for chat_id=${chatId}: ${err && err.message}`
+      );
+    }
+  }
+
+  const effectiveHistory =
+    serverHistory || (Array.isArray(chatHistory) ? chatHistory : []);
+
   const stream = await streamDentalAssistantReply({
     question: question.trim(),
-    chatHistory: Array.isArray(chatHistory) ? chatHistory : [],
+    chatHistory: effectiveHistory,
+    detections,
+    report,
   });
 
   if (!stream) {

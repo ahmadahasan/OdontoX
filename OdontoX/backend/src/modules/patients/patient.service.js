@@ -169,9 +169,57 @@ const acceptClinicInvite = async ({ userId, notificationId }) => {
   return getPatientByUserId(userId);
 };
 
-const getMyClinicConversation = async ({ userId }) => {
+const parseMessageBodyText = (value) => {
+  if (!value) {
+    return "";
+  }
+  try {
+    const parsed = JSON.parse(value);
+    if (typeof parsed?.text === "string") {
+      return parsed.text;
+    }
+    return value;
+  } catch (_error) {
+    return value;
+  }
+};
+
+const mapClinicConversationRow = (row) => ({
+  id: Number(row.id),
+  clinic_id: row.clinic_id ? Number(row.clinic_id) : null,
+  dentist_id: row.dentist_id ? Number(row.dentist_id) : null,
+  clinic_name: row.clinic_name || "Your clinic",
+  dentist_name: row.dentist_name || "Your dentist",
+  dentist_email: row.dentist_email || null,
+  dentist_phone: row.dentist_phone || null,
+  last_message_at: row.message_created_at || row.last_message_at || row.created_at,
+  last_message: parseMessageBodyText(row.last_message_body),
+});
+
+const assertPatientCanMessageDentistAtClinic = async ({ userId, dentistId, clinicId }) => {
+  const [rows] = await sequelize.query(
+    `
+    SELECT 1
+    FROM appointments a
+    JOIN time_slots ts ON ts.id = a.slot_id
+    WHERE a.patient_id = :userId
+      AND a.dentist_id = :dentistId
+      AND ts.clinic_id = :clinicId
+      AND a.status <> 'cancelled'
+    LIMIT 1
+    `,
+    { replacements: { userId, dentistId, clinicId } }
+  );
+
+  if (rows.length === 0) {
+    throw new ApiError(403, "You can only message doctors with reserved appointments.");
+  }
+};
+
+const assertOwnedClinicConversation = async ({ userId, sessionId }) => {
   const session = await ChatSession.findOne({
     where: {
+      id: sessionId,
       type: "patient_dentist",
       patient_id: userId,
       status: "active",
@@ -180,12 +228,118 @@ const getMyClinicConversation = async ({ userId }) => {
       { model: User, as: "dentist", attributes: ["id", "full_name", "email", "phone"] },
       { model: Clinic, as: "clinic", attributes: ["id", "name"] },
     ],
-    order: [["last_message_at", "DESC"], ["created_at", "DESC"], ["id", "DESC"]],
   });
 
   if (!session) {
-    return null;
+    throw new ApiError(404, "Clinic conversation not found");
   }
+
+  if (!session.clinic_id || !session.dentist_id) {
+    throw new ApiError(400, "Clinic conversation is missing dentist or clinic data");
+  }
+
+  await assertPatientCanMessageDentistAtClinic({
+    userId,
+    dentistId: Number(session.dentist_id),
+    clinicId: Number(session.clinic_id),
+  });
+
+  return session;
+};
+
+const listMyClinicChatOptions = async ({ userId }) => {
+  const [rows] = await sequelize.query(
+    `
+    SELECT
+      ts.clinic_id,
+      c.name AS clinic_name,
+      a.dentist_id,
+      d.full_name AS dentist_name,
+      d.email AS dentist_email,
+      d.phone AS dentist_phone,
+      MAX(ts.slot_date) AS latest_slot_date
+    FROM appointments a
+    JOIN time_slots ts ON ts.id = a.slot_id
+    LEFT JOIN clinics c ON c.id = ts.clinic_id
+    JOIN users d ON d.id = a.dentist_id
+    WHERE a.patient_id = :userId
+      AND a.status <> 'cancelled'
+      AND ts.clinic_id IS NOT NULL
+      AND a.dentist_id IS NOT NULL
+    GROUP BY ts.clinic_id, c.name, a.dentist_id, d.full_name, d.email, d.phone
+    ORDER BY latest_slot_date DESC, d.full_name ASC
+    `,
+    { replacements: { userId } }
+  );
+
+  return rows.map((row) => ({
+    clinic_id: row.clinic_id ? Number(row.clinic_id) : null,
+    clinic_name: row.clinic_name || "Your clinic",
+    dentist_id: row.dentist_id ? Number(row.dentist_id) : null,
+    dentist_name: row.dentist_name || "Your dentist",
+    dentist_email: row.dentist_email || null,
+    dentist_phone: row.dentist_phone || null,
+    latest_slot_date: row.latest_slot_date || null,
+  }));
+};
+
+const listMyClinicConversations = async ({ userId }) => {
+  const [rows] = await sequelize.query(
+    `
+    SELECT
+      cs.id,
+      cs.clinic_id,
+      cs.dentist_id,
+      cs.created_at,
+      cs.last_message_at,
+      c.name AS clinic_name,
+      d.full_name AS dentist_name,
+      d.email AS dentist_email,
+      d.phone AS dentist_phone,
+      (
+        SELECT m.body
+        FROM messages m
+        WHERE m.session_id = cs.id
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT 1
+      ) AS last_message_body,
+      (
+        SELECT m.created_at
+        FROM messages m
+        WHERE m.session_id = cs.id
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT 1
+      ) AS message_created_at
+    FROM chat_sessions cs
+    LEFT JOIN clinics c ON c.id = cs.clinic_id
+    LEFT JOIN users d ON d.id = cs.dentist_id
+    WHERE cs.type = 'patient_dentist'
+      AND cs.patient_id = :userId
+      AND cs.status = 'active'
+      AND EXISTS (
+        SELECT 1
+        FROM appointments a
+        JOIN time_slots ts ON ts.id = a.slot_id
+        WHERE a.patient_id = :userId
+          AND a.dentist_id = cs.dentist_id
+          AND ts.clinic_id = cs.clinic_id
+          AND a.status <> 'cancelled'
+      )
+    ORDER BY COALESCE(message_created_at, cs.last_message_at, cs.created_at) DESC, cs.id DESC
+    `,
+    { replacements: { userId } }
+  );
+
+  return rows.map(mapClinicConversationRow);
+};
+
+const getMyClinicConversation = async ({ userId }) => {
+  const conversations = await listMyClinicConversations({ userId });
+  return conversations[0] || null;
+};
+
+const getMyClinicConversationBySessionId = async ({ userId, sessionId }) => {
+  const session = await assertOwnedClinicConversation({ userId, sessionId });
 
   const lastMessage = await Message.findOne({
     where: { session_id: session.id },
@@ -200,9 +354,47 @@ const getMyClinicConversation = async ({ userId }) => {
     dentist_name: session.dentist?.full_name || "Your dentist",
     dentist_email: session.dentist?.email || null,
     dentist_phone: session.dentist?.phone || null,
-    last_message_at: session.last_message_at || session.created_at,
-    last_message: lastMessage?.body || "",
+    last_message_at: lastMessage?.created_at || session.last_message_at || session.created_at,
+    last_message: parseMessageBodyText(lastMessage?.body || ""),
   };
+};
+
+const createOrGetMyClinicConversation = async ({ userId, clinicId, dentistId }) => {
+  if (!clinicId || !dentistId) {
+    throw new ApiError(400, "clinic_id and dentist_id are required");
+  }
+
+  await assertPatientCanMessageDentistAtClinic({
+    userId,
+    dentistId: Number(dentistId),
+    clinicId: Number(clinicId),
+  });
+
+  const [session] = await ChatSession.findOrCreate({
+    where: {
+      type: "patient_dentist",
+      patient_id: userId,
+      dentist_id: Number(dentistId),
+      clinic_id: Number(clinicId),
+      status: "active",
+    },
+    defaults: {
+      type: "patient_dentist",
+      clinic_id: Number(clinicId),
+      patient_id: userId,
+      dentist_id: Number(dentistId),
+      title: "Patient conversation",
+      last_message_at: new Date(),
+      status: "active",
+    },
+  });
+
+  return getMyClinicConversationBySessionId({ userId, sessionId: Number(session.id) });
+};
+
+const listMyClinicMessagesBySession = async ({ userId, sessionId }) => {
+  const conversation = await getMyClinicConversationBySessionId({ userId, sessionId });
+  return listMessagesBySessionId({ sessionId: conversation.id });
 };
 
 const listMyClinicMessages = async ({ userId }) => {
@@ -210,20 +402,15 @@ const listMyClinicMessages = async ({ userId }) => {
   if (!conversation) {
     throw new ApiError(404, "Clinic conversation not found");
   }
-
-  return listMessagesBySessionId({ sessionId: conversation.id });
+  return listMyClinicMessagesBySession({ userId, sessionId: conversation.id });
 };
 
-const sendMyClinicMessage = async ({ userId, body }) => {
+const sendMyClinicMessageToSession = async ({ userId, sessionId, body }) => {
   if (!body || !String(body).trim()) {
     throw new ApiError(400, "body is required");
   }
 
-  const conversation = await getMyClinicConversation({ userId });
-  if (!conversation) {
-    throw new ApiError(404, "Clinic conversation not found");
-  }
-
+  const conversation = await getMyClinicConversationBySessionId({ userId, sessionId });
   const message = await insertMessageRecord({
     channel: "patient_dentist",
     senderId: userId,
@@ -254,6 +441,14 @@ const sendMyClinicMessage = async ({ userId, body }) => {
   }
 
   return message;
+};
+
+const sendMyClinicMessage = async ({ userId, body }) => {
+  const conversation = await getMyClinicConversation({ userId });
+  if (!conversation) {
+    throw new ApiError(404, "Clinic conversation not found");
+  }
+  return sendMyClinicMessageToSession({ userId, sessionId: conversation.id, body });
 };
 
 const mapMedicationScheduleRow = (row) => ({
@@ -420,8 +615,14 @@ module.exports = {
   getPatientByUserId,
   assignPatientClinic,
   acceptClinicInvite,
+  listMyClinicChatOptions,
+  listMyClinicConversations,
+  createOrGetMyClinicConversation,
   getMyClinicConversation,
+  getMyClinicConversationBySessionId,
+  listMyClinicMessagesBySession,
   listMyClinicMessages,
+  sendMyClinicMessageToSession,
   sendMyClinicMessage,
   listMyMedicationSchedules,
   createMyMedicationSchedule,

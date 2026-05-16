@@ -6,8 +6,14 @@ const {
   getPatient,
   acceptClinicInviteHandler,
   assignPatientClinicHandler,
+  getMyClinicChatOptionsHandler,
+  getMyClinicConversationsHandler,
+  createMyClinicConversationHandler,
   getMyClinicConversationHandler,
+  getMyClinicConversationBySessionHandler,
+  getMyClinicConversationMessagesHandler,
   getMyClinicMessagesHandler,
+  sendMyClinicConversationMessageHandler,
   sendMyClinicMessageHandler,
   getMyMedicationSchedulesHandler,
   createMyMedicationScheduleHandler,
@@ -17,13 +23,19 @@ const {
 const router = express.Router();
 
 router.get("/", authMiddleware, getPatients);
-router.post("/clinic-invites/:notificationId/accept", authMiddleware, roleMiddleware("patient"), acceptClinicInviteHandler);
-router.get("/me/clinic-conversation", authMiddleware, roleMiddleware("patient"), getMyClinicConversationHandler);
-router.get("/me/clinic-conversation/messages", authMiddleware, roleMiddleware("patient"), getMyClinicMessagesHandler);
-router.post("/me/clinic-conversation/messages", authMiddleware, roleMiddleware("patient"), sendMyClinicMessageHandler);
-router.get("/me/medication-schedules", authMiddleware, roleMiddleware("patient"), getMyMedicationSchedulesHandler);
-router.post("/me/medication-schedules", authMiddleware, roleMiddleware("patient"), createMyMedicationScheduleHandler);
-router.delete("/me/medication-schedules/:scheduleId", authMiddleware, roleMiddleware("patient"), deleteMyMedicationScheduleHandler);
+router.post("/clinic-invites/:notificationId/accept", authMiddleware, acceptClinicInviteHandler);
+router.get("/me/clinic-chat-options", authMiddleware, getMyClinicChatOptionsHandler);
+router.get("/me/clinic-conversations", authMiddleware, getMyClinicConversationsHandler);
+router.post("/me/clinic-conversations", authMiddleware, createMyClinicConversationHandler);
+router.get("/me/clinic-conversations/:sessionId", authMiddleware, getMyClinicConversationBySessionHandler);
+router.get("/me/clinic-conversations/:sessionId/messages", authMiddleware, getMyClinicConversationMessagesHandler);
+router.post("/me/clinic-conversations/:sessionId/messages", authMiddleware, sendMyClinicConversationMessageHandler);
+router.get("/me/clinic-conversation", authMiddleware, getMyClinicConversationHandler);
+router.get("/me/clinic-conversation/messages", authMiddleware, getMyClinicMessagesHandler);
+router.post("/me/clinic-conversation/messages", authMiddleware, sendMyClinicMessageHandler);
+router.get("/me/medication-schedules", authMiddleware, getMyMedicationSchedulesHandler);
+router.post("/me/medication-schedules", authMiddleware, createMyMedicationScheduleHandler);
+router.delete("/me/medication-schedules/:scheduleId", authMiddleware, deleteMyMedicationScheduleHandler);
 router.get("/:userId", authMiddleware, getPatient);
 router.put("/:userId/clinic", authMiddleware, roleMiddleware("admin", "dentist"), assignPatientClinicHandler);
 

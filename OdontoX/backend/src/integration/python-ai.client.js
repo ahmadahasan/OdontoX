@@ -58,7 +58,9 @@ const fetchWithRetry = async (url, options, retries = DEFAULT_RETRIES) => {
 
 const analyzeXrayViaPython = async ({ imagePath }) => {
   const payload = { image_path: imagePath };
-  const response = await fetchWithRetry(buildUrl("/ai/analyze-xray"), {
+  const url = buildUrl("/ai/analyze-xray");
+  console.info(`[AI Client] POST ${url} image_path="${imagePath}"`);
+  const response = await fetchWithRetry(url, {
     method: "POST",
     headers: buildHeaders(),
     body: JSON.stringify(payload),
@@ -66,7 +68,25 @@ const analyzeXrayViaPython = async ({ imagePath }) => {
 
   if (!response.ok) {
     const text = await response.text();
-    throw new Error(`Python AI request failed (${response.status}): ${text}`);
+    // Distinguish route-missing from file-missing/auth/etc.
+    //   - FastAPI route 404 → body is exactly {"detail":"Not Found"}
+    //   - File 404 from our handler → body starts with {"detail":"Image file not found:
+    let kind = `HTTP ${response.status}`;
+    if (response.status === 404) {
+      try {
+        const j = JSON.parse(text);
+        const d = String(j.detail || "");
+        if (d === "Not Found") kind = "Python route /ai/analyze-xray not registered";
+        else if (d.startsWith("Image file not found")) kind = "Python could not locate image";
+      } catch (_) { /* leave kind */ }
+    } else if (response.status === 401) {
+      kind = "Python rejected X-Internal-Auth";
+    }
+    const err = new Error(
+      `Python AI request failed (${response.status} ${kind}) for url=${url}: ${text}`
+    );
+    err.statusCode = response.status;
+    throw err;
   }
 
   const data = await response.json();

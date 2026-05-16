@@ -13,6 +13,7 @@ import time as _time
 from contextlib import contextmanager
 from datetime import date, time
 from functools import wraps
+from itertools import product
 from typing import Any
 
 from sqlalchemy import create_engine, text
@@ -71,20 +72,470 @@ def _cached(ttl: float = _CACHE_TTL_S):
 ROLE_DENTIST = 2  # roles table: 1=admin, 2=dentist, 3=patient
 
 
+# ---------------------------------------------------------------------------
+# Arabic-aware name resolution
+# ---------------------------------------------------------------------------
+# OdontoX stores doctor/clinic names in `users.full_name` and `clinics.name`
+# as free-form Latin or Arabic text. Patients commonly type the Arabic-script
+# form ("محمد") even when the row is stored as Latin ("mohammad sh"). A plain
+# SQL LIKE cannot bridge that gap, so we expand the user query into a small
+# set of candidate terms and run progressively looser matches.
+#
+# This is intentionally rule-based + tiny — no external transliteration lib
+# is added. It covers the common Arabic-name → Latin-name overlap that the
+# patient-facing flow needs.
+
+# Per-character Arabic → Latin map. Multi-letter / ambiguous entries fall back
+# to the most-common Latin spelling. Diacritics and shadda/sukun are dropped.
+_ARABIC_TO_LATIN: dict[str, str] = {
+    "ا": "a", "أ": "a", "إ": "i", "آ": "a",
+    "ب": "b", "ت": "t", "ث": "th",
+    "ج": "j", "ح": "h", "خ": "kh",
+    "د": "d", "ذ": "dh",
+    "ر": "r", "ز": "z",
+    "س": "s", "ش": "sh",
+    "ص": "s", "ض": "d", "ط": "t", "ظ": "z",
+    "ع": "", "غ": "gh",
+    "ف": "f", "ق": "q",
+    "ك": "k", "ل": "l", "م": "m", "ن": "n",
+    "ه": "h", "و": "w",
+    "ي": "y", "ى": "a", "ة": "h",
+    "ء": "", "ؤ": "u", "ئ": "i",
+    # Diacritics → drop
+    "\u064b": "", "\u064c": "", "\u064d": "", "\u064e": "", "\u064f": "",
+    "\u0650": "", "\u0651": "", "\u0652": "", "\u0653": "", "\u0670": "",
+}
+
+# Per-token aliases for common Arabic given names. Each list expands the
+# token into multiple Latin spellings the DB might store.
+_NAME_ALIASES: dict[str, list[str]] = {
+    "محمد": ["mohammad", "muhammad", "mohamed", "mohammed"],
+    "احمد": ["ahmad", "ahmed"],
+    "أحمد": ["ahmad", "ahmed"],
+    "علي": ["ali"],
+    "خالد": ["khaled", "khalid"],
+    "حسن": ["hassan", "hasan"],
+    "حسين": ["hussein", "hussain", "husein"],
+    "يوسف": ["yousef", "youssef", "yusuf"],
+    "ابراهيم": ["ibrahim", "ebrahim"],
+    "إبراهيم": ["ibrahim", "ebrahim"],
+    "عمر": ["omar", "umar"],
+    "سامي": ["sami", "samy"],
+    "ياسر": ["yaser", "yasser"],
+    "كريم": ["karim", "kareem"],
+    "عبدالله": ["abdullah", "abdulla", "abdallah"],
+    "عبد الله": ["abdullah", "abdulla", "abdallah"],
+    "فاطمة": ["fatima", "fatma"],
+    "فاطمه": ["fatima", "fatma"],
+    "مريم": ["maryam", "mariam"],
+    "ليلى": ["layla", "laila"],
+    "نور": ["noor", "nour"],
+    "سارة": ["sara", "sarah"],
+    "ساره": ["sara", "sarah"],
+    "زينب": ["zainab", "zaynab"],
+}
+
+
+def _is_arabic(s: str) -> bool:
+    return any("\u0600" <= ch <= "\u06ff" for ch in s)
+
+
+def _transliterate_arabic(s: str) -> str:
+    """Cheap char-level Arabic→Latin transliteration. Non-Arabic chars pass through."""
+    out: list[str] = []
+    for ch in s:
+        if ch in _ARABIC_TO_LATIN:
+            out.append(_ARABIC_TO_LATIN[ch])
+        else:
+            out.append(ch)
+    # Collapse runs of whitespace introduced by dropped characters.
+    return " ".join("".join(out).split())
+
+
+# Specialty aliases — keys are normalized Arabic terms (diacritics-stripped,
+# alif/yaa/taa-marbuta normalized), values are Latin tokens that commonly
+# appear in `dentists.specialization`. Used by `find_doctors` so a user can
+# search for "تقويم" / "اسنان اطفال" / "جراحة" without having to know the
+# English spelling stored in the DB.
+_SPECIALTY_ALIASES: dict[str, list[str]] = {
+    # Pediatric
+    "اسنان اطفال": ["pediatric", "pediatrics", "children"],
+    "اطفال": ["pediatric", "pediatrics"],
+    # Orthodontic
+    "تقويم": ["orthodontic", "orthodontist", "orthodontics", "braces"],
+    "تقويم اسنان": ["orthodontic", "orthodontist", "braces"],
+    # Surgery
+    "جراحة": ["surgery", "surgeon", "oral surgery"],
+    "جراحة اسنان": ["oral surgery", "oral surgeon"],
+    "جراحة فم": ["oral surgery", "maxillofacial"],
+    # Endodontics
+    "علاج عصب": ["endodontic", "endodontics", "root canal"],
+    "علاج العصب": ["endodontic", "root canal"],
+    "عصب": ["endodontic", "root canal"],
+    # Implant
+    "زراعة": ["implant", "implants", "implantology"],
+    "زراعة اسنان": ["implant", "implants"],
+    # Cosmetic
+    "تجميل": ["cosmetic", "aesthetic"],
+    "تجميل اسنان": ["cosmetic", "aesthetic"],
+    "تبييض": ["whitening", "cosmetic"],
+    # Periodontics / hygiene
+    "لثة": ["periodontic", "periodontics", "gum"],
+    "تنظيف": ["hygiene", "hygienist", "preventive"],
+    # Prosthodontics
+    "تركيبات": ["prosthodontic", "prosthodontics", "crown", "bridge"],
+    # Generic
+    "عام": ["general"],
+    "عامه": ["general"],
+    "اسنان": ["dentist", "dental", "general"],
+}
+
+
+def _normalize_arabic(s: str) -> str:
+    """Fold common Arabic letter variants (hamza forms, alif-maksura,
+    taa-marbuta) so alias keys match user input regardless of spelling.
+
+    Diacritics were already dropped by the per-character transliterator;
+    here we just collapse the letter-level variants the model is most
+    likely to produce. Latin input is returned unchanged."""
+    if not s:
+        return ""
+    out = s.lower()
+    out = out.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+    out = out.replace("ى", "ي")
+    out = out.replace("ة", "ه")
+    return out.strip()
+
+
+# Build a normalized-key lookup so taa-marbuta / hamza / alif-maksura
+# variants in either the alias map or user input collapse to the same key.
+# This must happen AFTER `_normalize_arabic` is defined.
+_SPECIALTY_ALIASES_NORMALIZED: dict[str, list[str]] = {
+    _normalize_arabic(k): v for k, v in _SPECIALTY_ALIASES.items()
+}
+
+
+def _specialty_candidates(query: str) -> list[str]:
+    """Return Latin specialty tokens implied by an Arabic specialty query.
+
+    Tries the whole phrase first, then individual tokens. Returns an empty
+    list for queries that aren't recognized as specialty terms — callers
+    fall back to plain name matching.
+    """
+    cleaned = (query or "").strip()
+    if not cleaned:
+        return []
+
+    candidates: list[str] = []
+    normalized = _normalize_arabic(cleaned)
+
+    aliases = _SPECIALTY_ALIASES_NORMALIZED.get(normalized)
+    if aliases:
+        for a in aliases:
+            if a not in candidates:
+                candidates.append(a)
+
+    # Per-token lookup so multi-word queries like "دكتور تقويم" still resolve.
+    for token in normalized.split():
+        token_aliases = _SPECIALTY_ALIASES_NORMALIZED.get(token)
+        if token_aliases:
+            for a in token_aliases:
+                if a not in candidates:
+                    candidates.append(a)
+
+    return candidates
+
+
+def _candidate_search_terms(query: str) -> list[str]:
+    """Expand the user's query into search candidates the DB likely stores.
+
+    Order of fallbacks:
+      1. The original query (handles already-Latin or already-stored-as-Arabic).
+      2. Per-token alias expansion for known Arabic given names (cartesian-
+         product, capped to keep the DB hit count bounded).
+      3. A simple character-level transliteration as a last resort.
+    """
+    cleaned = (query or "").strip()
+    if not cleaned:
+        return []
+
+    candidates: list[str] = [cleaned]
+    if _is_arabic(cleaned):
+        tokens = cleaned.split()
+        alias_groups: list[list[str]] = []
+        for token in tokens:
+            if token in _NAME_ALIASES:
+                alias_groups.append(_NAME_ALIASES[token])
+            else:
+                tr = _transliterate_arabic(token)
+                alias_groups.append([tr] if tr else [token])
+
+        # Hard cap on combinations to avoid blow-up on long Arabic phrases.
+        for combo in list(product(*alias_groups))[:8]:
+            phrase = " ".join(c for c in combo if c).strip()
+            if phrase and phrase not in candidates:
+                candidates.append(phrase)
+
+        full_translit = _transliterate_arabic(cleaned)
+        if full_translit and full_translit not in candidates:
+            candidates.append(full_translit)
+
+    return candidates
+
+
+def _fuzzy_lookup(
+    session: Session,
+    *,
+    sql_exact: str,
+    sql_like: str,
+    sql_token_and: str,
+    token_column: str,
+    candidates: list[str],
+    base_params: dict[str, Any],
+    map_row,
+) -> Any | None:
+    """Run progressively looser matches against the same row-mapper.
+
+    `sql_token_and` must contain the literal placeholder `:WHERE_TOKENS` which
+    is replaced by `LOWER(<token_column>) LIKE :tok0 AND ...` at call time.
+    """
+    # 1) exact case-insensitive on each candidate
+    for cand in candidates:
+        params = {**base_params, "name": cand}
+        row = session.execute(text(sql_exact), params).fetchone()
+        if row:
+            return map_row(row)
+
+    # 2) substring LIKE on each candidate
+    for cand in candidates:
+        params = {**base_params, "pattern": f"%{cand}%"}
+        row = session.execute(text(sql_like), params).fetchone()
+        if row:
+            return map_row(row)
+
+    # 3) token-AND match — every whitespace-separated piece must appear.
+    #    This handles "محمد ش" → "mohammad sh" where neither token alone is
+    #    unique enough to find the right row.
+    for cand in candidates:
+        tokens = [tok for tok in cand.split() if tok]
+        if not tokens:
+            continue
+        where_parts: list[str] = []
+        params: dict[str, Any] = {**base_params}
+        for i, tok in enumerate(tokens):
+            placeholder = f"tok{i}"
+            where_parts.append(f"LOWER({token_column}) LIKE :{placeholder}")
+            params[placeholder] = f"%{tok.lower()}%"
+        sql = sql_token_and.replace(":WHERE_TOKENS", " AND ".join(where_parts))
+        row = session.execute(text(sql), params).fetchone()
+        if row:
+            return map_row(row)
+
+    return None
+
+
 @_cached()
 def list_doctors_mysql(search: str | None = None) -> list[dict]:
-    """List active dentists, optionally filtered by name or specialization."""
+    """List active dentists, optionally filtered by name or specialty.
+
+    `search` is run through both the Arabic-aware name candidate generator
+    AND the specialty alias map, so queries like:
+      * "محمد" / "mohammad"   → matches by name
+      * "تقويم"               → matches by specialty (orthodontist)
+      * "اسنان اطفال"          → matches by specialty (pediatric)
+    all resolve correctly. Results are de-duplicated by user id.
+    """
+    cleaned = (search or "").strip()
     with get_mysql_session() as session:
-        base = text("""
+        if not cleaned:
+            rows = session.execute(text("""
+                SELECT u.id, u.full_name, d.specialization
+                FROM users u
+                JOIN dentists d ON d.user_id = u.id
+                WHERE u.role_id = :role AND u.is_active = 1
+                ORDER BY u.full_name
+            """), {"role": ROLE_DENTIST}).fetchall()
+            return [
+                {"id": r[0], "full_name": r[1], "specialty": r[2] or "General Dentistry"}
+                for r in rows
+            ]
+
+        name_cands = _candidate_search_terms(cleaned)
+        spec_cands = _specialty_candidates(cleaned)
+        # Preserve order while de-duplicating so name-matches win ties first.
+        all_cands = list(dict.fromkeys([*name_cands, *spec_cands]))
+
+        seen: set[int] = set()
+        results: list[dict] = []
+        for cand in all_cands:
+            rows = session.execute(text("""
+                SELECT u.id, u.full_name, d.specialization
+                FROM users u
+                JOIN dentists d ON d.user_id = u.id
+                WHERE u.role_id = :role AND u.is_active = 1
+                  AND (
+                    LOWER(u.full_name) LIKE LOWER(:pattern)
+                    OR LOWER(d.specialization) LIKE LOWER(:pattern)
+                  )
+                ORDER BY u.full_name
+            """), {"role": ROLE_DENTIST, "pattern": f"%{cand}%"}).fetchall()
+            for r in rows:
+                if r[0] not in seen:
+                    seen.add(r[0])
+                    results.append({
+                        "id": r[0],
+                        "full_name": r[1],
+                        "specialty": r[2] or "General Dentistry",
+                    })
+        return results
+
+
+@_cached()
+def resolve_doctor_by_name_mysql(doctor_name: str) -> dict | None:
+    """Find a single active dentist using Arabic-aware fuzzy matching.
+
+    Strategy:
+      * exact case-insensitive match on the canonical full_name
+      * substring LIKE on the canonical full_name
+      * token-AND LIKE: every token in the (transliterated/aliased) input
+        must appear somewhere in full_name
+
+    Each strategy is tried for each candidate produced by
+    `_candidate_search_terms`, so an Arabic input like "محمد" expands into
+    "mohammad", "muhammad", "mohamed", "mohammed" etc.
+    """
+    cleaned = (doctor_name or "").strip()
+    if not cleaned:
+        return None
+
+    candidates = _candidate_search_terms(cleaned)
+
+    sql_exact = """
+        SELECT u.id, u.full_name, d.specialization
+        FROM users u JOIN dentists d ON d.user_id = u.id
+        WHERE u.role_id = :role AND u.is_active = 1
+          AND LOWER(u.full_name) = LOWER(:name)
+        LIMIT 1
+    """
+    sql_like = """
+        SELECT u.id, u.full_name, d.specialization
+        FROM users u JOIN dentists d ON d.user_id = u.id
+        WHERE u.role_id = :role AND u.is_active = 1
+          AND LOWER(u.full_name) LIKE LOWER(:pattern)
+        ORDER BY CHAR_LENGTH(u.full_name) ASC
+        LIMIT 1
+    """
+    sql_token_and = """
+        SELECT u.id, u.full_name, d.specialization
+        FROM users u JOIN dentists d ON d.user_id = u.id
+        WHERE u.role_id = :role AND u.is_active = 1
+          AND :WHERE_TOKENS
+        ORDER BY CHAR_LENGTH(u.full_name) ASC
+        LIMIT 1
+    """
+
+    def _map(row) -> dict:
+        return {
+            "id": row[0],
+            "full_name": row[1],
+            "specialty": row[2] or "General Dentistry",
+        }
+
+    with get_mysql_session() as session:
+        return _fuzzy_lookup(
+            session,
+            sql_exact=sql_exact,
+            sql_like=sql_like,
+            sql_token_and=sql_token_and,
+            token_column="u.full_name",
+            candidates=candidates,
+            base_params={"role": ROLE_DENTIST},
+            map_row=_map,
+        )
+
+
+@_cached()
+def list_clinics_mysql(search: str | None = None) -> list[dict]:
+    """List clinics, optionally filtered by name (Arabic-aware)."""
+    with get_mysql_session() as session:
+        if not search or not search.strip():
+            rows = session.execute(text("""
+                SELECT id, name FROM clinics ORDER BY name
+            """)).fetchall()
+            return [{"id": r[0], "name": r[1]} for r in rows]
+
+        # Try every candidate; deduplicate by id; preserve insertion order.
+        seen_ids: set[int] = set()
+        results: list[dict] = []
+        for cand in _candidate_search_terms(search):
+            rows = session.execute(text("""
+                SELECT id, name FROM clinics
+                WHERE LOWER(name) LIKE LOWER(:pattern)
+                ORDER BY CHAR_LENGTH(name) ASC, name ASC
+            """), {"pattern": f"%{cand}%"}).fetchall()
+            for r in rows:
+                cid = int(r[0])
+                if cid not in seen_ids:
+                    seen_ids.add(cid)
+                    results.append({"id": cid, "name": r[1]})
+        return results
+
+
+@_cached()
+def resolve_clinic_by_name_mysql(clinic_name: str) -> dict | None:
+    """Find a single clinic by Arabic-aware fuzzy matching, mirroring doctor resolution."""
+    cleaned = (clinic_name or "").strip()
+    if not cleaned:
+        return None
+
+    candidates = _candidate_search_terms(cleaned)
+
+    sql_exact = """
+        SELECT id, name FROM clinics
+        WHERE LOWER(name) = LOWER(:name)
+        LIMIT 1
+    """
+    sql_like = """
+        SELECT id, name FROM clinics
+        WHERE LOWER(name) LIKE LOWER(:pattern)
+        ORDER BY CHAR_LENGTH(name) ASC
+        LIMIT 1
+    """
+    sql_token_and = """
+        SELECT id, name FROM clinics
+        WHERE :WHERE_TOKENS
+        ORDER BY CHAR_LENGTH(name) ASC
+        LIMIT 1
+    """
+
+    def _map(row) -> dict:
+        return {"id": int(row[0]), "name": row[1]}
+
+    with get_mysql_session() as session:
+        return _fuzzy_lookup(
+            session,
+            sql_exact=sql_exact,
+            sql_like=sql_like,
+            sql_token_and=sql_token_and,
+            token_column="name",
+            candidates=candidates,
+            base_params={},
+            map_row=_map,
+        )
+
+
+@_cached()
+def list_doctors_by_clinic_mysql(clinic_id: int) -> list[dict]:
+    """List active dentists assigned to a specific clinic via dentists.clinic_id."""
+    with get_mysql_session() as session:
+        rows = session.execute(text("""
             SELECT u.id, u.full_name, d.specialization
             FROM users u
             JOIN dentists d ON d.user_id = u.id
             WHERE u.role_id = :role AND u.is_active = 1
-              AND (:search IS NULL OR u.full_name LIKE :pattern OR d.specialization LIKE :pattern)
+              AND d.clinic_id = :cid
             ORDER BY u.full_name
-        """)
-        pattern = f"%{search.strip()}%" if search else None
-        rows = session.execute(base, {"role": ROLE_DENTIST, "search": search, "pattern": pattern}).fetchall()
+        """), {"role": ROLE_DENTIST, "cid": int(clinic_id)}).fetchall()
         return [
             {"id": r[0], "full_name": r[1], "specialty": r[2] or "General Dentistry"}
             for r in rows
@@ -92,44 +543,19 @@ def list_doctors_mysql(search: str | None = None) -> list[dict]:
 
 
 @_cached()
-def resolve_doctor_by_name_mysql(doctor_name: str) -> dict | None:
-    """Find a single active dentist by exact or partial name match. Returns {id, full_name, specialty} or None."""
-    cleaned = doctor_name.strip()
-    if not cleaned:
-        return None
-
-    with get_mysql_session() as session:
-        exact = session.execute(text("""
-            SELECT u.id, u.full_name, d.specialization
-            FROM users u JOIN dentists d ON d.user_id = u.id
-            WHERE u.role_id = :role AND u.is_active = 1
-              AND LOWER(u.full_name) = LOWER(:name)
-            LIMIT 1
-        """), {"role": ROLE_DENTIST, "name": cleaned}).fetchone()
-
-        if exact:
-            return {"id": exact[0], "full_name": exact[1], "specialty": exact[2] or "General Dentistry"}
-
-        partial = session.execute(text("""
-            SELECT u.id, u.full_name, d.specialization
-            FROM users u JOIN dentists d ON d.user_id = u.id
-            WHERE u.role_id = :role AND u.is_active = 1
-              AND u.full_name LIKE :pattern
-            LIMIT 1
-        """), {"role": ROLE_DENTIST, "pattern": f"%{cleaned}%"}).fetchone()
-
-        if partial:
-            return {"id": partial[0], "full_name": partial[1], "specialty": partial[2] or "General Dentistry"}
-
-    return None
-
-
-@_cached()
 def get_doctor_profile_mysql(doctor_id: int) -> dict | None:
-    """Get doctor bio, specialty, and clinic info."""
+    """Get doctor bio, specialty, clinic, and weekly schedule.
+
+    The weekly_schedule list is what powers the inline DoctorCard's "working
+    days/hours" display AND the calendar's working-day filter. Each entry
+    uses the same 3-letter ENUM as `schedules.day_of_week` so the frontend
+    can match it directly to `Date.getDay()`-derived codes.
+    """
     with get_mysql_session() as session:
         row = session.execute(text("""
-            SELECT u.id, u.full_name, d.specialization, d.bio, c.id AS clinic_id, c.name AS clinic_name
+            SELECT u.id, u.full_name, d.specialization, d.bio,
+                   c.id AS clinic_id, c.name AS clinic_name,
+                   u.profile_image_url
             FROM users u
             JOIN dentists d ON d.user_id = u.id
             LEFT JOIN clinics c ON c.id = d.clinic_id
@@ -139,12 +565,55 @@ def get_doctor_profile_mysql(doctor_id: int) -> dict | None:
         if not row:
             return None
 
+        # Pull weekly schedule. break_start_time/break_end_time were added
+        # by the admin-schedule-creation fix; older snapshots without those
+        # columns will throw and we fall back to a slim payload so the
+        # agent can still answer profile questions.
+        try:
+            schedule_rows = session.execute(text("""
+                SELECT s.day_of_week, s.start_time, s.end_time,
+                       s.slot_duration, s.break_duration,
+                       s.break_start_time, s.break_end_time,
+                       c2.id AS s_clinic_id, c2.name AS s_clinic_name
+                FROM schedules s
+                LEFT JOIN clinics c2 ON c2.id = s.clinic_id
+                WHERE s.dentist_id = :did
+                ORDER BY FIELD(s.day_of_week,
+                               'mon','tue','wed','thu','fri','sat','sun')
+            """), {"did": doctor_id}).fetchall()
+        except Exception:
+            schedule_rows = []
+
+        def _fmt_time(value) -> str | None:
+            if value is None:
+                return None
+            if hasattr(value, "strftime"):
+                return value.strftime("%H:%M")
+            return str(value)[:5]
+
+        weekly_schedule = []
+        for r in schedule_rows:
+            weekly_schedule.append({
+                "day": r[0],
+                "start_time": _fmt_time(r[1]),
+                "end_time": _fmt_time(r[2]),
+                "slot_minutes": int(r[3]) if r[3] is not None else None,
+                "break_minutes": int(r[4]) if r[4] is not None else None,
+                "break_start_time": _fmt_time(r[5]),
+                "break_end_time": _fmt_time(r[6]),
+                "clinic": (
+                    {"id": int(r[7]), "name": r[8]} if r[7] else None
+                ),
+            })
+
         return {
             "id": row[0],
             "full_name": row[1],
             "specialty": row[2] or "General Dentistry",
             "biography": row[3] or "",
             "clinic": {"id": row[4], "name": row[5]} if row[4] else None,
+            "profile_image_url": row[6] or None,
+            "weekly_schedule": weekly_schedule,
         }
 
 
