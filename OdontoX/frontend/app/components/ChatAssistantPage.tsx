@@ -483,6 +483,132 @@ async function downloadAuthedPdf({
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
+type DoctorReviewSection = {
+  title: "Diagnosis" | "Findings" | "Recommendations";
+  body: string;
+};
+
+const DOCTOR_REVIEW_TITLES: DoctorReviewSection["title"][] = [
+  "Diagnosis",
+  "Findings",
+  "Recommendations",
+];
+
+function parseDoctorReviewNotes(notes?: string | null): DoctorReviewSection[] {
+  const normalized = String(notes || "").replace(/\r\n/g, "\n").trim();
+  if (!normalized) return [];
+
+  const labeled: Record<DoctorReviewSection["title"], string[]> = {
+    Diagnosis: [],
+    Findings: [],
+    Recommendations: [],
+  };
+  let current: DoctorReviewSection["title"] | null = null;
+  let sawLabel = false;
+
+  for (const rawLine of normalized.split("\n")) {
+    const line = rawLine.trimEnd();
+    const match = line.match(/^(diagnosis|findings|recommendations)\s*:?\s*(.*)$/i);
+    if (match) {
+      sawLabel = true;
+      const key = match[1].toLowerCase();
+      current =
+        key === "diagnosis"
+          ? "Diagnosis"
+          : key === "findings"
+            ? "Findings"
+            : "Recommendations";
+      if (match[2].trim()) {
+        labeled[current].push(match[2].trim());
+      }
+      continue;
+    }
+
+    if (current) {
+      labeled[current].push(line);
+    }
+  }
+
+  if (sawLabel) {
+    return DOCTOR_REVIEW_TITLES.map((title) => ({
+      title,
+      body: labeled[title].join("\n").trim(),
+    })).filter((section) => section.body);
+  }
+
+  const chunks = normalized
+    .split(/\n\s*\n/g)
+    .map((chunk) => chunk.trim())
+    .filter(Boolean);
+
+  if (chunks.length >= 2) {
+    return [
+      { title: "Diagnosis", body: chunks[0] || "" },
+      { title: "Findings", body: chunks[1] || "" },
+      { title: "Recommendations", body: chunks.slice(2).join("\n\n") },
+    ].filter((section) => section.body) as DoctorReviewSection[];
+  }
+
+  return [{ title: "Findings", body: normalized }];
+}
+
+function DoctorReviewPanel({
+  dentistName,
+  notes,
+  status,
+}: {
+  dentistName?: string | null;
+  notes?: string | null;
+  status: "reviewed" | "rejected";
+}) {
+  const sections = parseDoctorReviewNotes(notes);
+  const isReviewed = status === "reviewed";
+  const title = isReviewed ? "Doctor Review" : "Doctor review closed";
+  const emptyText = isReviewed
+    ? "The doctor marked this review as complete."
+    : "The doctor could not complete this review.";
+
+  return (
+    <section
+      className={`mt-4 rounded-[24px] border px-4 py-4 shadow-lg sm:px-5 ${
+        isReviewed
+          ? "border-emerald-300/30 bg-emerald-400/10 shadow-emerald-950/20"
+          : "border-amber-300/30 bg-amber-400/10 shadow-amber-950/20"
+      }`}
+    >
+      <div className="flex flex-col gap-1 border-b border-white/12 pb-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className={`text-[11px] font-bold ${isReviewed ? "text-emerald-100/75" : "text-amber-100/75"}`}>
+            Clinical response
+          </p>
+          <h3 className="mt-1 text-base font-extrabold text-white">
+            {title}
+            {dentistName ? ` by ${dentistName}` : ""}
+          </h3>
+        </div>
+      </div>
+
+      {sections.length > 0 ? (
+        <div className="mt-4 grid gap-3">
+          {sections.map((section) => (
+            <div
+              key={section.title}
+              className="rounded-[18px] border border-white/14 bg-black/15 px-4 py-3"
+            >
+              <p className="text-[12px] font-extrabold text-white">{section.title}</p>
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-white/82">
+                {section.body}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-3 text-sm leading-6 text-white/70">{emptyText}</p>
+      )}
+    </section>
+  );
+}
+
 function MessageCard({
   message,
   token,
@@ -669,27 +795,19 @@ function MessageCard({
               ) : null}
 
               {isReviewed ? (
-                <div className="mt-4 rounded-2xl border border-emerald-300/25 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-50">
-                  <p className="font-semibold">
-                    Doctor Review{reviewStatus.dentist_name ? ` by ${reviewStatus.dentist_name}` : ""}
-                  </p>
-                  {reviewStatus.notes ? (
-                    <p className="mt-2 whitespace-pre-wrap leading-6 text-white/80">{reviewStatus.notes}</p>
-                  ) : (
-                    <p className="mt-2 text-white/65">The doctor marked this review as complete.</p>
-                  )}
-                </div>
+                <DoctorReviewPanel
+                  status="reviewed"
+                  dentistName={reviewStatus.dentist_name}
+                  notes={reviewStatus.notes}
+                />
               ) : null}
 
               {isRejected ? (
-                <div className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-400/10 px-4 py-3 text-sm text-amber-50">
-                  <p className="font-semibold">Doctor review closed</p>
-                  {reviewStatus.notes ? (
-                    <p className="mt-2 whitespace-pre-wrap leading-6 text-white/80">{reviewStatus.notes}</p>
-                  ) : (
-                    <p className="mt-2 text-white/65">The doctor could not complete this review.</p>
-                  )}
-                </div>
+                <DoctorReviewPanel
+                  status="rejected"
+                  dentistName={reviewStatus.dentist_name}
+                  notes={reviewStatus.notes}
+                />
               ) : null}
 
               <p className="mt-4 text-xs leading-5 text-white/45">{message.content.disclaimer}</p>

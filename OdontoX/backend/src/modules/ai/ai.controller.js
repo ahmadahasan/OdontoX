@@ -5,6 +5,7 @@ const {
   createAgentMessage,
   loadLatestAnalysisForChat,
 } = require("../chats/chat.service");
+const { insertMessageRecord } = require("../messages/message.store");
 const {
   getAiRunById,
   getAiRunDetections,
@@ -189,6 +190,21 @@ const generateTreatmentPlanHandler = asyncHandler(async (req, res) => {
 // Streams RAG response as SSE events. Falls back to non-streaming if STREAM_RAG=false.
 const { streamDentalAssistantReply } = require("./providers/chatbot.provider");
 
+const summarizeHistoryRoles = (history) =>
+  Array.isArray(history) ? history.slice(-2).map((turn) => turn && turn.role ? turn.role : "unknown") : [];
+
+const extractSseText = (buffer) => {
+  if (!buffer) return "";
+  return buffer
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data: "))
+    .map((line) => line.slice(6))
+    .filter((data) => data && data !== "[DONE]")
+    .join("")
+    .replace(/\\n/g, "\n")
+    .trim();
+};
+
 const chatStreamHandler = asyncHandler(async (req, res) => {
   const {
     question,
@@ -208,6 +224,7 @@ const chatStreamHandler = asyncHandler(async (req, res) => {
   let report = null;
   let serverHistory = null;
   const chatId = Number(chatIdRaw);
+  let persistedUserMessage = null;
   if (Number.isFinite(chatId) && chatId > 0) {
     try {
       const ctx = await loadLatestAnalysisForChat({
@@ -227,8 +244,22 @@ const chatStreamHandler = asyncHandler(async (req, res) => {
     }
   }
 
+  const clientHistory = Array.isArray(chatHistory) ? chatHistory : [];
   const effectiveHistory =
-    serverHistory || (Array.isArray(chatHistory) ? chatHistory : []);
+    Array.isArray(serverHistory) && serverHistory.length > 0 ? serverHistory : clientHistory;
+
+  console.info(
+    "[AI Stream] context",
+    {
+      chat_id: Number.isFinite(chatId) && chatId > 0 ? chatId : null,
+      client_history_len: clientHistory.length,
+      client_last_roles: summarizeHistoryRoles(clientHistory),
+      server_history_len: Array.isArray(serverHistory) ? serverHistory.length : 0,
+      server_last_roles: summarizeHistoryRoles(serverHistory),
+      effective_history_len: effectiveHistory.length,
+      effective_last_roles: summarizeHistoryRoles(effectiveHistory),
+    }
+  );
 
   const stream = await streamDentalAssistantReply({
     question: question.trim(),
@@ -241,6 +272,19 @@ const chatStreamHandler = asyncHandler(async (req, res) => {
     throw new ApiError(503, "Streaming not available (STREAM_RAG=false or Python gateway down)");
   }
 
+  if (Number.isFinite(chatId) && chatId > 0) {
+    persistedUserMessage = await insertMessageRecord({
+      channel: "support",
+      senderId: req.user.id,
+      receiverId: req.user.id,
+      sessionId: chatId,
+      payload: {
+        type: "text",
+        text: question.trim(),
+      },
+    });
+  }
+
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
@@ -249,17 +293,36 @@ const chatStreamHandler = asyncHandler(async (req, res) => {
 
   const reader = stream.getReader();
   const decoder = new TextDecoder();
+  let sseBuffer = "";
 
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       const text = decoder.decode(value, { stream: true });
+      sseBuffer += text;
       res.write(text);
     }
   } catch (err) {
     console.warn("[AI Stream] Stream interrupted:", err.message);
   } finally {
+    const assistantText = extractSseText(sseBuffer);
+    if (persistedUserMessage && assistantText) {
+      try {
+        await insertMessageRecord({
+          channel: "support",
+          receiverId: req.user.id,
+          sessionId: chatId,
+          payload: {
+            type: "text",
+            text: assistantText,
+            report_id: report?.id || null,
+          },
+        });
+      } catch (err) {
+        console.warn("[AI Stream] Failed to persist streamed assistant message:", err.message);
+      }
+    }
     res.end();
   }
 });

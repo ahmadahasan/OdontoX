@@ -485,6 +485,9 @@ STRICT RULES:
    - For high/medium severity, emphasize visiting a dentist.
    - For info severity, explain they are existing dental work.
    - NEVER prescribe treatment or medication.
+   - For follow-up questions, answer the latest question directly. Do not repeat the full X-ray findings unless the patient explicitly asks for all findings/details.
+   - If findings were already discussed, mention only the relevant concern in one short sentence, then give practical next steps.
+   - Use the AI-assisted disclaimer during the first/full X-ray explanation. In follow-ups, do not repeat the disclaimer unless the answer depends on uncertainty or image interpretation.
 
 5. USE CONTEXT: Prioritize the retrieved dental knowledge context. If context is insufficient but the question is dental-related, answer from your general dental knowledge.
 
@@ -933,9 +936,127 @@ _PATIENT_OUT_OF_SCOPE_PROTOTYPES = [
     "حاله الطقس",
 ]
 
+_PATIENT_DENTAL_LEXICAL_PATTERNS = [
+    r"\b(xray|x\s*ray|x-?ray|radiograph)\b",
+    r"\b(tooth|teeth|dental|dentist|oral|mouth|gum|gums|jaw|cavity|cavities|decay|caries)\b",
+    r"\b(braces|filling|fillings|crown|crowns|implant|implants|bridge|bridges|root\s*canal|impacted|wisdom\s*tooth)\b",
+    r"(اشعه|اشعة|الاشعه|الأشعة)",
+    r"(سن|سني|اسنان|أسنان|ضرس|اضراس|أضراس|لثه|لثة|فم|فكي|فك|طبيب اسنان)",
+    r"(تسوس|سوسه|سوسة|نخر|وجع|نزيف|تورم|حساسيه|حساسية)",
+    r"(^|\s)(الم|ألم)(\s|$)",
+    r"(حشوه|حشوة|تيجان|زراعه|زراعة|جسر|جسور|عصب|مطمور|تقويم)",
+    r"(^|\s)تاج(\s|$)",
+]
+
+_PATIENT_CONTEXTUAL_XRAY_PATTERNS = [
+    r"\b(explain|interpret|read|summarize|meaning|mean|means|this|these|my)\b.*\b(xray|x\s*ray|x-?ray|image|scan|finding|findings|result|results)\b",
+    r"\b(what\s+does|what'?s|what\s+is)\b.*\b(xray|x\s*ray|x-?ray|image|scan|finding|findings|result|results|this|these)\b",
+    r"\b(my\s+findings|my\s+results|this\s+xray|this\s+x\s*ray)\b",
+    r"\b(image|scan|finding|findings|result|results)\b",
+    r"(اشرح|فسر|وضح|شو يعني|ماذا يعني|ايش يعني|ما معنى|اقرا|اقرأ).*(الصوره|الصورة|الاشعه|الأشعة|اشعه|اشعة|النتيجه|النتيجة|النتائج|هاي|هذه)",
+    r"(الصوره|الصورة|صوره|صورة|النتيجه|النتيجة|نتيجه|نتيجة|النتائج|نتائج)",
+    r"(نتيجه الصوره|نتيجة الصورة|نتيجه الاشعه|نتيجة الأشعة|هاي النتيجه|هاي النتيجة|هذه النتيجه|هذه النتيجة)",
+]
+
+_PATIENT_VAGUE_FOLLOWUP_PATTERNS = [
+    r"(هل\s+حالتي\s+خطير|هل\s+الموضوع\s+خطير|خطير|خطيره|خطيرة)",
+    r"(شو\s+لازم\s+اعمل|ماذا\s+افعل|ايش\s+اسوي|شو\s+اعمل|شو\s+الخطوه\s+الجايه|شو\s+الخطوة\s+الجاية)",
+    r"(هل\s+بحتاج\s+دكتور|هل\s+احتاج\s+دكتور|هل\s+لازم\s+دكتور|بحتاج\s+طبيب|احتاج\s+طبيب)",
+    r"(اشرح\s+اكثر|وضح\s+اكثر|فسر\s+اكثر|احكيلي\s+اكثر)",
+    r"\b(is\s+this\s+serious|is\s+it\s+serious|how\s+serious|serious)\b",
+    r"\b(what\s+should\s+i\s+do\s+now|what\s+should\s+i\s+do|what\s+do\s+i\s+do\s+now)\b",
+    r"\b(do\s+i\s+need\s+a\s+dentist|should\s+i\s+see\s+a\s+dentist|need\s+a\s+doctor)\b",
+    r"\b(explain\s+more|tell\s+me\s+more|more\s+details|what\s+is\s+the\s+next\s+step|next\s+step)\b",
+]
+
+_PATIENT_OUT_OF_SCOPE_REFUSAL_PATTERNS = [
+    r"انا مخصص فقط للاجابه على اسيله طب الاسنان وصحه الفم",
+    r"i specialize in dentistry and oral health only",
+]
+
 
 def _best_semantic_score(text: str, prototypes: list[str]) -> float:
     return max((_ngram_similarity(text, prototype) for prototype in prototypes), default=0.0)
+
+
+def _matches_any_pattern(text: str, patterns: list[str]) -> bool:
+    value = _normalize_semantic_text(text)
+    return any(re.search(pattern, value, re.IGNORECASE) for pattern in patterns)
+
+
+def _patient_history_texts(chat_history: Optional[list[dict]], max_turns: int = 8) -> list[str]:
+    if not isinstance(chat_history, list):
+        return []
+    texts: list[str] = []
+    for turn in chat_history[-max_turns:]:
+        if not isinstance(turn, dict):
+            continue
+        content = str(turn.get("content") or turn.get("text") or "").strip()
+        if not content:
+            continue
+        if _matches_any_pattern(content, _PATIENT_OUT_OF_SCOPE_REFUSAL_PATTERNS):
+            continue
+        texts.append(content)
+    return texts
+
+
+def _has_recent_dental_conversation_context(chat_history: Optional[list[dict]]) -> bool:
+    history_text = " ".join(_patient_history_texts(chat_history))
+    if not history_text:
+        return False
+    dental_score = _best_semantic_score(history_text, _PATIENT_DENTAL_SCOPE_PROTOTYPES)
+    symptom_score = _best_semantic_score(history_text, _PATIENT_DENTAL_SYMPTOM_PROTOTYPES)
+    return (
+        _matches_any_pattern(history_text, _PATIENT_DENTAL_LEXICAL_PATTERNS)
+        or _matches_any_pattern(history_text, _PATIENT_CONTEXTUAL_XRAY_PATTERNS)
+        or dental_score >= 0.20
+        or symptom_score >= 0.20
+    )
+
+
+def _is_vague_patient_followup(text: str) -> bool:
+    return _matches_any_pattern(text, _PATIENT_VAGUE_FOLLOWUP_PATTERNS)
+
+
+def _patient_followup_intent(text: str) -> str:
+    value = _normalize_semantic_text(text)
+    intent_patterns = [
+        ("full_explanation_request", r"(اشرح.*(كل|كامل|التفاصيل|النتايج|النتائج)|اعطني التفاصيل|كل النتائج|what were the findings|all findings|full details|explain all)"),
+        ("severity_concern", r"(خطير|خطيره|خطيرة|serious|severe|dangerous)"),
+        ("next_steps", r"(شو.*اعمل|ماذا افعل|الخطوه الجايه|الخطوة الجاية|راجع طبيب|احتاج طبيب|بحتاج دكتور|what should i do|next step|see a dentist|need a dentist)"),
+        ("urgency", r"(مستعجل|طارئ|فورا|اليوم|urgent|emergency|right away|today)"),
+        ("clarification", r"(شو يعني|ماذا يعني|اشرح اكثر|وضح|فسر|explain more|what does.*mean|clarify)"),
+        ("reassurance", r"(اطمن|طمني|هل طبيعي|normal|worried|قلقان|reassure)"),
+    ]
+    for intent, pattern in intent_patterns:
+        if re.search(pattern, value, re.IGNORECASE):
+            return intent
+    return "general_followup" if _is_vague_patient_followup(text) else "new_question"
+
+
+def _history_indicates_xray_discussed(chat_history: Optional[list[dict]]) -> bool:
+    history_text = " ".join(_patient_history_texts(chat_history, max_turns=8))
+    if not history_text:
+        return False
+    return _matches_any_pattern(
+        history_text,
+        [
+            r"\b(xray|x\s*ray|x-?ray|finding|findings|result|results|ai-assisted|analysis)\b",
+            r"(اشعه|اشعة|الاشعه|الأشعة|نتيجه|نتيجة|نتائج|تحليل|الصوره|الصورة)",
+        ],
+    )
+
+
+def _has_patient_xray_context(xray_context: Optional[dict]) -> bool:
+    if not isinstance(xray_context, dict):
+        return False
+    detections = xray_context.get("detections")
+    if isinstance(detections, list) and len(detections) > 0:
+        return True
+    return any(
+        xray_context.get(key) not in (None, "", [], {})
+        for key in ("total_findings", "overall_severity", "summary", "report")
+    )
 
 
 def _patient_chat_language(text: str) -> str:
@@ -952,6 +1073,31 @@ def _patient_medication_refusal(lang: str) -> str:
     if lang == "ar":
         return "لا أستطيع وصف أو اقتراح أدوية أو جرعات. الأفضل مراجعة طبيب الأسنان ليحدد السبب والخطة المناسبة بأمان."
     return "I can’t prescribe or suggest medicines or doses. Please see a dentist so they can identify the cause and guide you safely."
+
+
+def _patient_greeting_or_smalltalk_reply(text: str) -> Optional[str]:
+    value = _normalize_semantic_text(text)
+    lang = _patient_chat_language(text)
+    if re.fullmatch(r"(مرحبا|اهلا|هلا|هاي|السلام عليكم|صباح الخير|مساء الخير)", value):
+        if "السلام عليكم" in value:
+            return "وعليكم السلام 👋\nكيف أقدر أساعدك بخصوص أسنانك؟"
+        if "صباح الخير" in value:
+            return "صباح النور 🌞\nكيف أقدر أساعدك بخصوص أسنانك؟"
+        if "مساء الخير" in value:
+            return "مساء النور 🌙\nكيف أقدر أساعدك بخصوص أسنانك؟"
+        return "أهلاً 👋\nكيف أقدر أساعدك بخصوص أسنانك؟"
+    if re.fullmatch(r"(hi|hello|hey|good morning|good evening)", value, re.IGNORECASE):
+        greeting = value.capitalize()
+        return f"{greeting} 👋\nHow can I help you with your dental concerns?"
+    if any(re.search(pattern, value) for pattern in [r"كيف حالك", r"شو اخبارك", r"كيفك", r"شو الاخبار", r"طمني عنك"]):
+        return (
+            "أنا بخير الحمد لله 😊 كيف أقدر أساعدك بخصوص أسنانك؟"
+            if lang == "ar"
+            else "I'm doing great, thanks! 😊 How can I help you with your dental questions?"
+        )
+    if re.search(r"\b(how are you|how's it going|what's up|how do you do)\b", value, re.IGNORECASE):
+        return "I'm doing great, thanks! 😊 How can I help you with your dental questions?"
+    return None
 
 
 def _sanitize_patient_rag_response(text: str, lang: str) -> str:
@@ -1005,19 +1151,291 @@ def _is_patient_medication_request(text: str) -> bool:
     )
 
 
-def _classify_patient_chat_scope(text: str) -> dict[str, Any]:
+def _classify_patient_chat_scope(
+    text: str,
+    xray_context: Optional[dict] = None,
+    chat_history: Optional[list[dict]] = None,
+) -> dict[str, Any]:
     dental_score = _best_semantic_score(text, _PATIENT_DENTAL_SCOPE_PROTOTYPES)
     symptom_score = _best_semantic_score(text, _PATIENT_DENTAL_SYMPTOM_PROTOTYPES)
     out_score = _best_semantic_score(text, _PATIENT_OUT_OF_SCOPE_PROTOTYPES)
-    is_dental = dental_score >= 0.24 or (symptom_score >= 0.22 and symptom_score >= out_score)
-    is_out_of_scope = out_score >= 0.28 and out_score > max(dental_score, symptom_score) + 0.04
+    has_dental_lexical_signal = _matches_any_pattern(text, _PATIENT_DENTAL_LEXICAL_PATTERNS)
+    has_contextual_xray_signal = _matches_any_pattern(text, _PATIENT_CONTEXTUAL_XRAY_PATTERNS)
+    xray_context_present = _has_patient_xray_context(xray_context)
+    xray_context_influenced = xray_context_present and has_contextual_xray_signal
+    is_vague_followup = _is_vague_patient_followup(text)
+    has_dental_conversation_context = _has_recent_dental_conversation_context(chat_history)
+    followup_xray_context_influenced = is_vague_followup and xray_context_present
+    followup_history_influenced = is_vague_followup and has_dental_conversation_context
+    followup_context_influenced = followup_xray_context_influenced or followup_history_influenced
+    allow_fuzzy_scope = not is_vague_followup or has_dental_lexical_signal or has_contextual_xray_signal
+    is_clearly_out_of_scope = (
+        out_score >= 0.28
+        and out_score > max(dental_score, symptom_score) + 0.04
+        and not has_dental_lexical_signal
+        and not has_contextual_xray_signal
+    )
+    is_dental = (
+        has_dental_lexical_signal
+        or xray_context_influenced
+        or followup_context_influenced
+        or (allow_fuzzy_scope and dental_score >= 0.24)
+        or (allow_fuzzy_scope and symptom_score >= 0.22 and symptom_score >= out_score)
+    )
+    is_out_of_scope = is_clearly_out_of_scope
+    if is_out_of_scope:
+        is_dental = False
+    elif is_dental:
+        is_out_of_scope = False
     return {
         "dental_score": dental_score,
         "symptom_score": symptom_score,
         "out_score": out_score,
+        "has_dental_lexical_signal": has_dental_lexical_signal,
+        "has_contextual_xray_signal": has_contextual_xray_signal,
+        "xray_context_present": xray_context_present,
+        "xray_context_influenced": xray_context_influenced,
+        "is_vague_followup": is_vague_followup,
+        "has_dental_conversation_context": has_dental_conversation_context,
+        "followup_xray_context_influenced": followup_xray_context_influenced,
+        "followup_history_influenced": followup_history_influenced,
+        "followup_context_influenced": followup_context_influenced,
+        "allow_fuzzy_scope": allow_fuzzy_scope,
         "is_dental": is_dental,
         "is_out_of_scope": is_out_of_scope,
     }
+
+
+def _patient_semantic_router_enabled() -> bool:
+    return os.getenv("PATIENT_SEMANTIC_ROUTER", "false").strip().lower() == "true"
+
+
+def _patient_scope_route_from_precheck(precheck: dict[str, Any]) -> str:
+    return "refuse_unrelated" if precheck["is_out_of_scope"] or not precheck["is_dental"] else "dental_rag"
+
+
+def _safe_float(value: Any, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _build_patient_conversation_state(
+    latest_question: str,
+    chat_history: Optional[list[dict]] = None,
+    xray_context: Optional[dict] = None,
+) -> dict[str, Any]:
+    history_texts = _patient_history_texts(chat_history, max_turns=8)
+    xray_available = _has_patient_xray_context(xray_context)
+    followup_intent = _patient_followup_intent(latest_question)
+    findings_previously_discussed = _history_indicates_xray_discussed(chat_history)
+    active_findings: list[str] = []
+
+    if isinstance(xray_context, dict):
+        detections = xray_context.get("detections")
+        if isinstance(detections, list):
+            for item in detections[:8]:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("class_name") or item.get("condition_name") or "").strip()
+                if name and name not in active_findings:
+                    active_findings.append(name)
+
+    has_dental_history = _has_recent_dental_conversation_context(chat_history)
+    if xray_available:
+        mode = "xray_discussion"
+    elif has_dental_history or _matches_any_pattern(latest_question, _PATIENT_DENTAL_LEXICAL_PATTERNS):
+        mode = "dental"
+    else:
+        mode = "unknown"
+
+    recent_summary = " ".join(history_texts[-3:])
+    if len(recent_summary) > 700:
+        recent_summary = recent_summary[-700:]
+
+    if xray_available and active_findings:
+        summary = f"Recent patient thread has X-ray context with findings: {', '.join(active_findings[:6])}."
+        if recent_summary:
+            summary += f" Recent conversation: {recent_summary}"
+    elif xray_available:
+        summary = "Recent patient thread has X-ray analysis context available."
+        if recent_summary:
+            summary += f" Recent conversation: {recent_summary}"
+    elif recent_summary:
+        summary = f"Recent conversation: {recent_summary}"
+    else:
+        summary = "No prior dental conversation context detected."
+
+    return {
+        "mode": mode,
+        "latest_xray_context_available": xray_available,
+        "active_findings": active_findings[:8],
+        "summary": summary[:900],
+        "latest_question": str(latest_question or "")[:500],
+        "followup_intent": followup_intent,
+        "findings_previously_discussed": findings_previously_discussed,
+        "full_findings_requested": followup_intent == "full_explanation_request",
+        "concise_answer_mode": (
+            mode == "xray_discussion"
+            and findings_previously_discussed
+            and followup_intent != "full_explanation_request"
+        ),
+    }
+
+
+def _semantic_patient_route(
+    latest_question: str,
+    conversation_state: dict[str, Any],
+    lang: str,
+) -> Optional[dict[str, Any]]:
+    if not _patient_semantic_router_enabled():
+        return None
+    if not _RAG_AVAILABLE or not os.getenv("OPENAI_API_KEY"):
+        return None
+
+    system = """You are a routing classifier for a patient dental chatbot.
+Return strict JSON only with keys: route, confidence, reason, uses_context.
+Allowed route values:
+- dental_rag: dental/oral-health questions, X-ray questions, or contextual follow-ups to a dental/X-ray conversation.
+- refuse_unrelated: clearly unrelated requests such as coding, politics, finance, math homework, weather, sports, travel, recipes.
+- medication_guard: medication, prescription, antibiotic, painkiller, or dosage requests.
+
+Use the conversation state. If the current message is vague but the state shows an active dental/X-ray discussion, route dental_rag.
+Do not refuse ambiguous follow-ups when dental/X-ray context is active unless the user clearly switches to an unrelated task.
+Arabic dialect and mixed Arabic/English should be understood semantically."""
+    user = json.dumps(
+        {
+            "language": lang,
+            "conversation_state": conversation_state,
+            "latest_question": latest_question,
+        },
+        ensure_ascii=False,
+    )
+
+    try:
+        llm = ChatOpenAI(
+            model=os.getenv("PATIENT_ROUTER_MODEL", os.getenv("LLM_MODEL", "gpt-4o-mini")),
+            temperature=0,
+            timeout=float(os.getenv("PATIENT_ROUTER_TIMEOUT", "3")),
+            max_retries=int(os.getenv("PATIENT_ROUTER_MAX_RETRIES", "0")),
+        )
+        result = llm.invoke([SystemMessage(content=system), HumanMessage(content=user)])
+        raw = str(result.content or "").strip()
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE)
+        parsed = json.loads(raw)
+        route = str(parsed.get("route") or "").strip()
+        if route not in {"dental_rag", "refuse_unrelated", "medication_guard"}:
+            return None
+        confidence = max(0.0, min(1.0, _safe_float(parsed.get("confidence"), 0.0)))
+        return {
+            "route": route,
+            "confidence": confidence,
+            "reason": str(parsed.get("reason") or "")[:180],
+            "uses_context": bool(parsed.get("uses_context", False)),
+        }
+    except Exception as exc:
+        logger.warning("patient semantic router unavailable: %s", _sanitize_status_error(exc))
+        return None
+
+
+def _resolve_patient_scope_route(
+    *,
+    latest_question: str,
+    chat_history: Optional[list[dict]],
+    xray_context: Optional[dict],
+    stream: bool,
+) -> tuple[str, dict[str, Any], dict[str, Any], Optional[dict[str, Any]]]:
+    lang = _patient_chat_language(latest_question)
+    precheck = _classify_patient_chat_scope(latest_question, xray_context, chat_history)
+    old_route = _patient_scope_route_from_precheck(precheck)
+    conversation_state = _build_patient_conversation_state(latest_question, chat_history, xray_context)
+    semantic = _semantic_patient_route(latest_question, conversation_state, lang)
+
+    final_route = old_route
+    semantic_route = semantic["route"] if semantic else "unavailable"
+    semantic_confidence = semantic["confidence"] if semantic else 0.0
+    uses_context = bool(semantic and semantic.get("uses_context"))
+    history_len = len(chat_history) if isinstance(chat_history, list) else 0
+    last_roles = [
+        str(turn.get("role") or "unknown")
+        for turn in (chat_history[-2:] if isinstance(chat_history, list) else [])
+        if isinstance(turn, dict)
+    ]
+
+    if _patient_semantic_router_enabled():
+        if semantic and semantic_confidence >= 0.72:
+            final_route = semantic_route
+        if precheck["is_out_of_scope"]:
+            final_route = "refuse_unrelated"
+    if (
+        final_route == "refuse_unrelated"
+        and conversation_state["mode"] in {"dental", "xray_discussion"}
+        and not precheck["is_out_of_scope"]
+    ):
+        final_route = "dental_rag"
+
+    logger.info(
+        "patient semantic routing stream=%s enabled=%s history_len=%s last_roles=%s old_route=%s semantic_route=%s final_route=%s confidence=%.2f uses_context=%s mode=%s xray_context=%s dental_history=%s followup_context=%s is_out_of_scope=%s",
+        stream,
+        _patient_semantic_router_enabled(),
+        history_len,
+        last_roles,
+        old_route,
+        semantic_route,
+        final_route,
+        semantic_confidence,
+        uses_context,
+        conversation_state["mode"],
+        conversation_state["latest_xray_context_available"],
+        precheck["has_dental_conversation_context"],
+        precheck["followup_context_influenced"],
+        precheck["is_out_of_scope"],
+    )
+
+    return final_route, precheck, conversation_state, semantic
+
+
+def _patient_response_policy(conversation_state: dict[str, Any]) -> str:
+    if not conversation_state.get("concise_answer_mode"):
+        return (
+            "[RESPONSE POLICY]\n"
+            "Answer the latest patient question naturally. If this is an initial X-ray explanation or the patient asks for details, explain the relevant findings clearly.\n"
+        )
+
+    intent = conversation_state.get("followup_intent") or "general_followup"
+    policies = {
+        "severity_concern": (
+            "The patient is asking whether the situation is serious. Give a short, reassuring but cautious answer. "
+            "Do not list all findings again. Mention only the relevant concern at a high level and advise dentist follow-up for confirmation."
+        ),
+        "next_steps": (
+            "The patient is asking what to do next. Give concise practical next steps. "
+            "Do not repeat detailed findings or counts. Do not recommend medications."
+        ),
+        "urgency": (
+            "The patient is asking about urgency. Briefly explain when to seek prompt dental care and mention red flags. "
+            "Do not repeat the full X-ray report."
+        ),
+        "clarification": (
+            "The patient wants clarification. Explain only the referenced point in simple terms. "
+            "Do not restate every finding unless explicitly requested."
+        ),
+        "reassurance": (
+            "The patient wants reassurance. Be calm and concise, avoid final diagnosis claims, and recommend dentist confirmation if needed. "
+            "Do not repeat the full report."
+        ),
+    }
+    instruction = policies.get(
+        intent,
+        "This is a follow-up in an existing X-ray discussion. Answer directly and briefly. Do not repeat the full findings or disclaimer.",
+    )
+    return (
+        "[RESPONSE POLICY]\n"
+        f"{instruction}\n"
+        "Because findings were already discussed, avoid re-dumping all findings, total counts, and repeated disclaimers. "
+        "Use the AI-assisted disclaimer only if uncertainty/image interpretation is central to this answer.\n"
+    )
 
 
 CUSTOMER_CARE_SYSTEM_PROMPT = """You are OdontoX Customer Care AI for public website/app support.
@@ -1120,19 +1538,75 @@ def customer_care_chat(payload: CustomerCareChatRequest) -> dict[str, Any]:
 def chat_rag(payload: ChatRagRequest) -> dict[str, Any]:
     user_input = payload.query
     precheck_lang = _patient_chat_language(user_input)
-    precheck = _classify_patient_chat_scope(user_input)
     if _is_patient_medication_request(user_input):
+        logger.info(
+            "patient chat scope route=medication_guard stream=false lang=%s xray_context=%s",
+            precheck_lang,
+            _has_patient_xray_context(payload.xray_context),
+        )
         return {
             "response": _patient_medication_refusal(precheck_lang),
             "is_dental": True,
             "is_medication_blocked": True,
         }
-    if precheck["is_out_of_scope"] or not precheck["is_dental"]:
+    greeting_reply = _patient_greeting_or_smalltalk_reply(user_input)
+    if greeting_reply:
+        logger.info(
+            "patient chat scope route=greeting stream=false lang=%s history_len=%s",
+            precheck_lang,
+            len(payload.chat_history) if isinstance(payload.chat_history, list) else 0,
+        )
+        return {
+            "response": greeting_reply,
+            "is_dental": True,
+            "is_medication_blocked": False,
+        }
+    final_route, precheck, conversation_state, semantic_route = _resolve_patient_scope_route(
+        latest_question=user_input,
+        chat_history=payload.chat_history,
+        xray_context=payload.xray_context,
+        stream=False,
+    )
+    if final_route == "medication_guard":
+        return {
+            "response": _patient_medication_refusal(precheck_lang),
+            "is_dental": True,
+            "is_medication_blocked": True,
+        }
+    if final_route == "refuse_unrelated":
+        logger.info(
+            "patient chat scope route=out_of_scope stream=false lang=%s dental=%.3f symptom=%.3f out=%.3f lexical=%s contextual_xray=%s xray_context=%s xray_context_influenced=%s vague_followup=%s dental_history=%s followup_context=%s",
+            precheck_lang,
+            precheck["dental_score"],
+            precheck["symptom_score"],
+            precheck["out_score"],
+            precheck["has_dental_lexical_signal"],
+            precheck["has_contextual_xray_signal"],
+            precheck["xray_context_present"],
+            precheck["xray_context_influenced"],
+            precheck["is_vague_followup"],
+            precheck["has_dental_conversation_context"],
+            precheck["followup_context_influenced"],
+        )
         return {
             "response": _patient_out_of_scope_reply(precheck_lang),
             "is_dental": False,
             "is_medication_blocked": False,
         }
+    logger.info(
+        "patient chat scope route=rag stream=false lang=%s dental=%.3f symptom=%.3f out=%.3f lexical=%s contextual_xray=%s xray_context=%s xray_context_influenced=%s vague_followup=%s dental_history=%s followup_context=%s",
+        precheck_lang,
+        precheck["dental_score"],
+        precheck["symptom_score"],
+        precheck["out_score"],
+        precheck["has_dental_lexical_signal"],
+        precheck["has_contextual_xray_signal"],
+        precheck["xray_context_present"],
+        precheck["xray_context_influenced"],
+        precheck["is_vague_followup"],
+        precheck["has_dental_conversation_context"],
+        precheck["followup_context_influenced"],
+    )
 
     if not _RAG_AVAILABLE:
         raise HTTPException(status_code=503, detail="RAG dependencies not installed.")
@@ -1195,7 +1669,11 @@ def chat_rag(payload: ChatRagRequest) -> dict[str, Any]:
 
     # RAG retrieval
     retriever = _RAG_COMPONENTS["retriever"]
-    docs = retriever.invoke(query_text)
+    retrieval_query = query_text
+    semantic_uses_context = bool(semantic_route and semantic_route.get("uses_context"))
+    if precheck["followup_context_influenced"] or semantic_uses_context:
+        retrieval_query = f"{query_text} dental X-ray findings patient safety severity next steps"
+    docs = retriever.invoke(retrieval_query)
     rag_context = "\n\n".join([d.page_content for d in docs]) if docs else ""
 
     # X-ray context
@@ -1203,12 +1681,22 @@ def chat_rag(payload: ChatRagRequest) -> dict[str, Any]:
 
     # Build context block
     context_block = ""
+    context_block += _patient_response_policy(conversation_state)
+    context_block += "[CONVERSATION STATE]\n"
+    context_block += json.dumps(conversation_state, ensure_ascii=False) + "\n"
     if xray_ctx:
         context_block += xray_ctx + "\n"
     if rag_context:
         context_block += f"\n[RETRIEVED DENTAL KNOWLEDGE]\n{rag_context}\n"
 
-    user_message_content = f"{context_block}\nPatient message: {query_text}"
+    followup_hint = ""
+    if precheck["followup_context_influenced"] or semantic_uses_context:
+        followup_hint = (
+            "The latest message is a follow-up to the prior dental/X-ray discussion. "
+            "Resolve references using the provided history and X-ray context.\n"
+            "Answer the latest question directly. Avoid repeating the full findings unless explicitly requested.\n"
+        )
+    user_message_content = f"{followup_hint}{context_block}\nPatient message: {query_text}"
     if greeting_reply:
         user_message_content = f"(Patient greeted, respond warmly first)\n{user_message_content}"
 
@@ -1240,17 +1728,71 @@ def chat_rag_stream(payload: ChatRagRequest) -> StreamingResponse:
     """SSE streaming variant of /ai/chat-rag. Streams tokens as they are generated."""
     user_input = payload.query
     precheck_lang = _patient_chat_language(user_input)
-    precheck = _classify_patient_chat_scope(user_input)
     if _is_patient_medication_request(user_input):
+        logger.info(
+            "patient chat scope route=medication_guard stream=true lang=%s xray_context=%s",
+            precheck_lang,
+            _has_patient_xray_context(payload.xray_context),
+        )
         return StreamingResponse(
             _single_event(_patient_medication_refusal(precheck_lang)),
             media_type="text/event-stream",
         )
-    if precheck["is_out_of_scope"] or not precheck["is_dental"]:
+    greeting_reply = _patient_greeting_or_smalltalk_reply(user_input)
+    if greeting_reply:
+        logger.info(
+            "patient chat scope route=greeting stream=true lang=%s history_len=%s",
+            precheck_lang,
+            len(payload.chat_history) if isinstance(payload.chat_history, list) else 0,
+        )
+        return StreamingResponse(
+            _single_event(greeting_reply),
+            media_type="text/event-stream",
+        )
+    final_route, precheck, conversation_state, semantic_route = _resolve_patient_scope_route(
+        latest_question=user_input,
+        chat_history=payload.chat_history,
+        xray_context=payload.xray_context,
+        stream=True,
+    )
+    if final_route == "medication_guard":
+        return StreamingResponse(
+            _single_event(_patient_medication_refusal(precheck_lang)),
+            media_type="text/event-stream",
+        )
+    if final_route == "refuse_unrelated":
+        logger.info(
+            "patient chat scope route=out_of_scope stream=true lang=%s dental=%.3f symptom=%.3f out=%.3f lexical=%s contextual_xray=%s xray_context=%s xray_context_influenced=%s vague_followup=%s dental_history=%s followup_context=%s",
+            precheck_lang,
+            precheck["dental_score"],
+            precheck["symptom_score"],
+            precheck["out_score"],
+            precheck["has_dental_lexical_signal"],
+            precheck["has_contextual_xray_signal"],
+            precheck["xray_context_present"],
+            precheck["xray_context_influenced"],
+            precheck["is_vague_followup"],
+            precheck["has_dental_conversation_context"],
+            precheck["followup_context_influenced"],
+        )
         return StreamingResponse(
             _single_event(_patient_out_of_scope_reply(precheck_lang)),
             media_type="text/event-stream",
         )
+    logger.info(
+        "patient chat scope route=rag stream=true lang=%s dental=%.3f symptom=%.3f out=%.3f lexical=%s contextual_xray=%s xray_context=%s xray_context_influenced=%s vague_followup=%s dental_history=%s followup_context=%s",
+        precheck_lang,
+        precheck["dental_score"],
+        precheck["symptom_score"],
+        precheck["out_score"],
+        precheck["has_dental_lexical_signal"],
+        precheck["has_contextual_xray_signal"],
+        precheck["xray_context_present"],
+        precheck["xray_context_influenced"],
+        precheck["is_vague_followup"],
+        precheck["has_dental_conversation_context"],
+        precheck["followup_context_influenced"],
+    )
 
     if not _RAG_AVAILABLE:
         raise HTTPException(status_code=503, detail="RAG dependencies not installed.")
@@ -1297,18 +1839,32 @@ def chat_rag_stream(payload: ChatRagRequest) -> StreamingResponse:
     query_text = normalize_input(cleaned_input if cleaned_input else user_input)
 
     retriever = _RAG_COMPONENTS["retriever"]
-    docs = retriever.invoke(query_text)
+    retrieval_query = query_text
+    semantic_uses_context = bool(semantic_route and semantic_route.get("uses_context"))
+    if precheck["followup_context_influenced"] or semantic_uses_context:
+        retrieval_query = f"{query_text} dental X-ray findings patient safety severity next steps"
+    docs = retriever.invoke(retrieval_query)
     rag_context = "\n\n".join([d.page_content for d in docs]) if docs else ""
 
     xray_ctx = format_xray_context(xray_diag)
 
     context_block = ""
+    context_block += _patient_response_policy(conversation_state)
+    context_block += "[CONVERSATION STATE]\n"
+    context_block += json.dumps(conversation_state, ensure_ascii=False) + "\n"
     if xray_ctx:
         context_block += xray_ctx + "\n"
     if rag_context:
         context_block += f"\n[RETRIEVED DENTAL KNOWLEDGE]\n{rag_context}\n"
 
-    user_message_content = f"{context_block}\nPatient message: {query_text}"
+    followup_hint = ""
+    if precheck["followup_context_influenced"] or semantic_uses_context:
+        followup_hint = (
+            "The latest message is a follow-up to the prior dental/X-ray discussion. "
+            "Resolve references using the provided history and X-ray context.\n"
+            "Answer the latest question directly. Avoid repeating the full findings unless explicitly requested.\n"
+        )
+    user_message_content = f"{followup_hint}{context_block}\nPatient message: {query_text}"
     if greeting_reply:
         user_message_content = f"(Patient greeted, respond warmly first)\n{user_message_content}"
 

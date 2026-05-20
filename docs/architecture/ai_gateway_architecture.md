@@ -18,27 +18,109 @@ as **integrated logic** — not as separate Flask processes.
 - Request-id middleware: `app.py:118-144`.
 - YOLO endpoints (sync `analyze-xray` + `analyze-xray-multipart`): `app.py:147-382`.
 - RAG initialization (Chroma + HuggingFace embeddings + ChatOpenAI): shared lazy/warmup path in `python_ai_gateway/app.py`.
-- Patient chat endpoints (sync + SSE stream): `app.py:594-789`.
-- Patient chat semantic precheck: runs before RAG for scope blocking, medication-request guarding, and common oral-symptom safety replies.
+- Patient chat endpoints (sync + SSE stream): `/ai/chat-rag` and `/ai/chat-rag/stream`.
+- Patient chat routing: deterministic medication guard, greeting/smalltalk handling, conversation state builder, optional semantic router, legacy classifier fallback, RAG prompt policy, and post-generation sanitizer.
 - Doctor clinical chat endpoint: `POST /ai/doctor-chat-rag` in `python_ai_gateway/app.py`, using a separate `DOCTOR_SYSTEM_PROMPT`.
 - **Treatment plan section** (severity scoring + clinical engine + multi-session planner): `app.py:792-1758`.
 - Scheduling agent mount: `app.py:1760+`.
 
-## Patient RAG Chat Scope Precheck
-Patient `/ai/chat-rag` and `/ai/chat-rag/stream` run a patient-chat semantic
-precheck before normal RAG processing.
+## Patient Chatbot Architecture
+Patient chat uses a layered pipeline:
 
-- Short Arabic/English dental symptom questions are treated as in-scope. The
-  fixed Arabic example is `اسناني بتوجعني شو اعمل`.
-- Common oral symptom prompts can be answered before RAG with safe, general
-  dental guidance: no final diagnosis, no medication names, no dosages, and
-  dentist/urgent-care guidance when symptoms warrant it.
-- Clearly unrelated non-dental questions remain blocked with a polite
-  dental-only refusal.
-- Medication requests are guarded before RAG so prescription-style requests do
-  not reach the retrieval/model path.
-- Normal patient dental/knowledge questions still use RAG after the precheck.
-- Doctor AI and Customer Care prompts/flows were not changed.
+```text
+React Patient AI Assistant
+  -> Node/Express backend
+  -> FastAPI Python gateway
+  -> deterministic safety guards
+  -> conversation state builder
+  -> optional semantic router
+  -> legacy classifier fallback
+  -> RAG retrieval + ChatOpenAI
+  -> post-generation sanitizer
+  -> JSON or buffered SSE response
+```
+
+The patient chatbot is isolated from Doctor AI, Customer Care, Treatment Plan,
+Recommendations, Scheduling, X-ray analysis, and PDF/export behavior.
+
+### Patient Semantic Router Phase 1
+The semantic router is controlled by:
+
+```text
+PATIENT_SEMANTIC_ROUTER=false
+PATIENT_ROUTER_MODEL=gpt-4o-mini
+PATIENT_ROUTER_TIMEOUT=3
+PATIENT_ROUTER_MAX_RETRIES=0
+```
+
+Default is `false`, so deployments preserve fallback behavior unless the router
+is deliberately enabled.
+
+Final route values:
+
+| Route | Behavior |
+|---|---|
+| `medication_guard` | deterministic medication/prescription/dosage refusal |
+| `refuse_unrelated` | dental-only refusal for clearly unrelated requests |
+| `dental_rag` | proceed to patient RAG/LLM |
+
+Routing order:
+1. Medication guard runs first and does not allow unrestricted RAG.
+2. High-confidence greetings/smalltalk are handled before out-of-scope refusal.
+3. The legacy classifier computes `old_route`.
+4. The conversation state builder summarizes the current thread.
+5. If enabled and available, the semantic router returns JSON route,
+   confidence, reason, and `uses_context`.
+6. High-confidence semantic routes are used.
+7. Low-confidence/unavailable semantic routing falls back to the old classifier.
+8. Ambiguous messages in an existing dental/X-ray thread prefer `dental_rag`
+   unless the old classifier marks the message clearly unrelated.
+
+Safe router logs include `old_route`, `semantic_route`, `final_route`,
+`confidence`, `uses_context`, history length, last two roles only, mode,
+X-ray-context availability, dental-history flag, follow-up flag, and
+out-of-scope flag. Logs do not include message contents, image payloads,
+secrets, or private detection details.
+
+### Conversation State
+The patient gateway builds this compact state per request:
+
+| Field | Purpose |
+|---|---|
+| `mode` | `dental`, `xray_discussion`, or `unknown` |
+| `latest_xray_context_available` | whether X-ray findings/report context is present |
+| `active_findings` | compact finding labels from the current X-ray context |
+| `summary` | bounded thread summary for routing/prompting |
+| `latest_question` | latest user text, bounded |
+| `followup_intent` | severity concern, next steps, reassurance, urgency, clarification, full explanation request, general follow-up, or new question |
+| `findings_previously_discussed` | whether recent history already discussed X-ray results |
+| `full_findings_requested` | whether the user explicitly asks for all details/findings |
+| `concise_answer_mode` | follow-up mode that discourages repeated report dumps |
+
+### Follow-up Response Policy
+For X-ray discussion follow-ups, the gateway injects a response policy before
+the RAG user message:
+
+- answer the latest question directly;
+- do not repeat all findings unless explicitly requested;
+- for `هل حالتي خطيرة؟`, give short cautious reassurance and dentist follow-up;
+- for `شو أعمل؟`, give practical next steps without medication suggestions;
+- for `اشرح كل النتائج` or `what were the findings`, allow full details;
+- avoid repeating the AI-assisted disclaimer on every follow-up.
+
+### Streaming and Persistence
+The stream path and non-stream path now share the same Python routing logic.
+Backend stream handling:
+
+- sends `chat_id` and recent `chat_history`;
+- uses DB/server history when non-empty, otherwise preserves frontend history;
+- persists streamed user and assistant turns;
+- accumulates the Python SSE body for persistence;
+- logs only safe history counts and last two roles.
+
+Python `/ai/chat-rag/stream` is buffered SSE rather than raw token streaming:
+it accumulates the full model output, runs medication removal and patient safety
+sanitization, then emits one sanitized SSE `data:` event plus `[DONE]`.
 
 ## RAG Startup Warmup
 Treatment Plan is intentionally independent from RAG initialization. The

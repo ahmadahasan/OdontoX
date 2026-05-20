@@ -9,15 +9,18 @@
 
 ## Recent Work (latest first)
 
-### Patient chatbot semantic scope refinement
-- Patient `/ai/chat-rag` and `/ai/chat-rag/stream` now run a patient-chat semantic precheck before normal RAG handling.
-- Short Arabic/English dental symptom questions are treated as in-scope, including `اسناني بتوجعني شو اعمل`.
-- Common oral symptom questions can receive safe general dental guidance before RAG, including tooth pain, gum pain/bleeding/swelling, and urgent warning signs.
-- Clearly unrelated non-dental questions remain blocked with a patient-facing dental-only refusal.
-- Medication requests are guarded before RAG; no medication names, dosages, or prescription instructions are provided.
-- RAG still handles normal patient dental/knowledge chat after the precheck.
-- Doctor AI and Customer Care prompts/flows were not changed.
-- Remaining limitation: the semantic precheck is deterministic/prototype-based and may need new examples for uncommon wording, dialects, or future symptom categories.
+### Patient chatbot semantic router and conversational memory
+- Patient `/ai/chat-rag` and `/ai/chat-rag/stream` now share Phase 1 patient routing: deterministic medication guard, greeting/smalltalk allowance, legacy classifier fallback, conversation state, optional semantic router, RAG prompt policy, and post-generation sanitizer.
+- `PATIENT_SEMANTIC_ROUTER=false` by default. When enabled, the Python gateway uses a small LLM JSON router to choose `dental_rag`, `refuse_unrelated`, or `medication_guard` with confidence and `uses_context`.
+- Conversation state tracks `mode`, X-ray-context availability, active findings, bounded summary, latest question, follow-up intent, whether findings were already discussed, whether full findings were requested, and `concise_answer_mode`.
+- Contextual follow-ups in dental/X-ray threads inherit context. Examples validated include `هل حالتي خطيرة؟`, `شو أعمل؟`, `هل أراجع طبيب؟`, and `شو الخطوة الجاية؟`.
+- X-ray follow-ups use concise-answer mode to avoid repeating full findings, counts, and repeated AI disclaimers unless the user explicitly asks for full details such as `اشرح كل النتائج` or `what were the findings`.
+- Clearly unrelated requests such as `write code for me` remain blocked even after dental context.
+- Medication requests such as `شو دواء وجع الاسنان` are guarded before RAG and return a medication safety refusal.
+- Python streaming remains buffered SSE: full model output is accumulated, medication/final-diagnosis sanitizers run, and only sanitized output is emitted.
+- Backend streaming now preserves non-empty frontend `chat_history` when DB history is empty, persists streamed user and assistant turns, and logs safe history counts/last roles only.
+- Doctor AI, Customer Care, Treatment Plan, Recommendations, Scheduling, X-ray analysis, and PDF/export behavior were not changed.
+- Remaining limitations: the legacy heuristic gate remains as fallback, follow-up intent uses lightweight patterns, language detection is heuristic, and semantic routing requires `OPENAI_API_KEY`.
 
 ### Configurable RAG startup warmup
 - Treatment Plan remains fast because `/ai/treatment-plan` is deterministic and does not wait for RAG initialization.

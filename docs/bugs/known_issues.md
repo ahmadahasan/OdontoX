@@ -5,7 +5,7 @@ frontend build, Treatment Plan OTP, patient AI saved-chat management, dentist
 patient-search no-clinic handling, Review Queue referral modal, dentist logo
 navigation, Recent Activity view-toggle, Doctor Control explicit slot
 generation, Patient X-ray Recommendations Phase 2, and patient chatbot semantic
-scope refinement items are tracked in
+router/conversational-memory items are tracked in
 [[docs/bugs/resolved_issues.md]].
 
 ## Main OdontoX Frontend
@@ -31,7 +31,7 @@ scope refinement items are tracked in
 | follow-up | Recommendation rule matching depends on known model labels | Patient X-ray Recommendations Phase 2 groups findings by deterministic label aliases such as caries, filling, root canal, impacted, and periodontal/gum/bone terms. New model labels may fall into the generic review bucket until aliases are added. | Add aliases when model output labels change or new classes are introduced |
 | follow-up | Recommendation priority does not include patient symptoms yet | Priority labels are derived from detected condition categories only. The rule engine does not yet combine findings with patient-reported pain, swelling, sensitivity, bleeding, or other symptoms. | Add optional symptom context only if collected safely from the patient UI |
 | follow-up | Recommendation sanitizer is not a worldwide drug dictionary | The backend sanitizer blocks common medication, dosage, and prescription wording, but it is not exhaustive for every possible drug name or spelling worldwide. | Expand blocked terms over time and keep deterministic tests for medication/dosage leakage |
-| follow-up | Patient chatbot semantic precheck depends on deterministic examples | The patient `/ai/chat-rag` and `/ai/chat-rag/stream` precheck now handles common Arabic/English oral symptom phrasing before RAG, but uncommon dialects, misspellings, or new symptom categories may still require added semantic prototypes or tests. | Add examples as real patient phrasing is observed, while keeping unrelated-topic blocking and medication guards in place |
+| follow-up | Patient semantic router Phase 1 still keeps legacy fallback | Patient `/ai/chat-rag` and `/ai/chat-rag/stream` now have conversation state, optional LLM semantic routing, contextual follow-up handling, buffered SSE sanitization, and persisted stream history. The old heuristic gate still remains as fallback, follow-up intent uses lightweight patterns, and language detection is heuristic. | Observe safe routing logs with `PATIENT_SEMANTIC_ROUTER=true` in canary/staging before reducing deterministic fallback logic in Phase 2 |
 
 ## Repository-Reported Advisory Items
 Additional historical reports exist in:

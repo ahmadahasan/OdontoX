@@ -71,6 +71,10 @@ host/port the browser can reach, not the Docker service name.
 | `INTERNAL_AUTH_TOKEN`,`INTERNAL_AUTH_REQUIRED` | gateway auth middleware | `/python_ai_gateway/app.py:61-77` |
 | `PROJECT_ROOT`,`YOLO_MODEL_PATH` | model/image path resolution | `/python_ai_gateway/app.py:120-145` |
 | `CHROMA_DIR`,`EMBEDDING_MODEL_NAME`,`LLM_MODEL`,`LLM_TEMPERATURE`,`RETRIEVER_K`,`MAX_HISTORY_TURNS` | RAG setup | `/python_ai_gateway/app.py:291-299,465-472` |
+| `PATIENT_SEMANTIC_ROUTER` | Enables Phase 1 patient LLM JSON semantic router when `true`; default/recommended local value is `false` for fallback-compatible development | `/python_ai_gateway/app.py` |
+| `PATIENT_ROUTER_MODEL` | Optional model override for the patient semantic router; defaults to `LLM_MODEL` or `gpt-4o-mini` | `/python_ai_gateway/app.py` |
+| `PATIENT_ROUTER_TIMEOUT` | Patient semantic router LLM timeout in seconds; default `3` to avoid slow routing failures | `/python_ai_gateway/app.py` |
+| `PATIENT_ROUTER_MAX_RETRIES` | Patient semantic router LLM retry count; default `0` for predictable Phase 1 latency | `/python_ai_gateway/app.py` |
 | `RAG_STARTUP_WARMUP` | `true` warms RAG/chatbot components when the gateway starts; `false` keeps lazy initialization | `/python_ai_gateway/app.py` |
 | `RAG_STARTUP_WARMUP_MODE` | `background` starts normally and warms RAG in the background; `blocking` waits for RAG before readiness completes | `/python_ai_gateway/app.py` |
 | `OPENAI_API_KEY` | required for RAG + agent model usage | `/python_ai_gateway/doctor_agent/agent.py:192-193` |
@@ -86,6 +90,23 @@ RAG_STARTUP_WARMUP_MODE=background
 patient RAG chat and Doctor AI RAG chat still lazy-initialize on first request.
 Treatment Plan remains fast because it does not wait for RAG initialization.
 Restart the Python gateway after changing these variables.
+
+Recommended patient semantic-router values:
+
+```text
+# Local/default fallback-compatible behavior
+PATIENT_SEMANTIC_ROUTER=false
+PATIENT_ROUTER_MODEL=gpt-4o-mini
+PATIENT_ROUTER_TIMEOUT=3
+PATIENT_ROUTER_MAX_RETRIES=0
+
+# Production/canary after observing logs and confirming OPENAI_API_KEY
+PATIENT_SEMANTIC_ROUTER=true
+```
+
+When enabled, the router needs `OPENAI_API_KEY`. If unavailable, invalid, or
+low-confidence, the gateway falls back to the current classifier and context
+rules. Medication requests remain deterministic and do not depend on this flag.
 
 ## Doctor agent
 Doctor-agent runtime config is loaded deterministically from

@@ -19,7 +19,7 @@ AI-related components across backend and python gateway.
 | Dentist frontend | Doctor AI upload/output/PDF/feedback page | `/OdontoX/frontend/dentist/app/components/Chat.tsx` |
 | Admin frontend | Doctor AI feedback review page | `/OdontoX/frontend/admin/app/dev/DevDoctorAiFeedbackPage.tsx` |
 | Python gateway | FastAPI AI endpoints | `/python_ai_gateway/app.py` |
-| Python gateway | Patient RAG chat semantic precheck, symptom safety replies, and medication guard | `/python_ai_gateway/app.py` |
+| Python gateway | Patient RAG chat medication guard, semantic router Phase 1, conversation state, follow-up response policy, and sanitizer | `/python_ai_gateway/app.py` |
 | Python gateway | Doctor-specific clinical RAG endpoint + prompt | `/python_ai_gateway/app.py` |
 | Gateway: treatment templates | `TREATMENT_TEMPLATES` blueprint dict + helpers | `/python_ai_gateway/app.py:1012-1758` |
 | Gateway: clinical engine port | `_generate_clinical_report` (from `recommendation.py`) | `/python_ai_gateway/app.py:913-987` |
@@ -29,16 +29,28 @@ AI-related components across backend and python gateway.
 ## Why
 Documents where fallback decisions, provider boundaries, and treatment-plan blueprints are enforced.
 
-## Patient RAG Chat Scope
-Patient RAG chat now has a semantic precheck before the normal RAG path.
+## Patient RAG Chat Routing
+Patient `/ai/chat-rag` and `/ai/chat-rag/stream` share a layered routing and
+memory path.
 
-- Applies to patient `/ai/chat-rag` and `/ai/chat-rag/stream`.
-- Short Arabic/English dental symptom questions are treated as in-scope, including `اسناني بتوجعني شو اعمل`.
-- Common oral symptom messages can receive safe general dental guidance before RAG, so the patient gets a fast response about pain, gum symptoms, oral-care next steps, and urgent warning signs.
-- Clearly unrelated non-dental questions remain blocked with a polite dental-only refusal.
-- Medication requests are guarded before RAG. The patient chatbot must not provide medication names, dosages, or prescription instructions.
-- RAG still exists for normal patient dental/knowledge chat after the precheck.
-- Doctor AI and Customer Care were not changed by this refinement.
+- Deterministic medication/prescription/dosage guard runs before all routing.
+- Standalone greetings and smalltalk are answered before out-of-scope refusal.
+- The legacy classifier still computes an old route as a fallback.
+- The conversation state builder tracks thread mode, X-ray availability, active
+  findings, a bounded summary, latest question, follow-up intent, and
+  concise-answer mode.
+- `PATIENT_SEMANTIC_ROUTER=false` by default. When enabled, an LLM JSON router
+  can choose `dental_rag`, `refuse_unrelated`, or `medication_guard` using the
+  conversation state.
+- If semantic routing is unavailable or low-confidence, the old classifier is
+  used. Ambiguous follow-ups in an existing dental/X-ray thread are routed to
+  RAG unless clearly unrelated or medication-related.
+- X-ray follow-ups use response policy instructions to avoid repeating full
+  findings, counts, and disclaimers unless full details are explicitly requested.
+- Streaming is buffered SSE: the gateway sanitizes full output before emitting a
+  `data:` event.
+- Doctor AI and Customer Care are separate flows and were not changed by this
+  patient-chat refinement.
 
 ## Patient X-ray Recommendations
 Patient X-ray Recommendations are a patient-facing rule engine attached to the

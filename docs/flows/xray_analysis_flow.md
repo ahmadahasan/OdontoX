@@ -21,18 +21,24 @@ This section describes the patient AI Assistant X-ray flow.
 
 ## Patient AI Chat Scope
 The Patient AI Assistant text chat uses the Python gateway patient RAG
-endpoints, with a semantic precheck before normal RAG processing.
+endpoints, with medication safety, semantic routing, conversation memory, and
+RAG response policy before generation.
 
-- Patient `/ai/chat-rag` and `/ai/chat-rag/stream` treat short Arabic/English
-  oral symptom questions as in-scope.
-- The fixed Arabic symptom example is `اسناني بتوجعني شو اعمل`.
-- Common dental/oral symptom questions can receive safe general guidance before
-  RAG, including advice to book a dentist visit and warning signs such as
-  swelling, severe pain, fever, trouble opening the mouth, or trouble
-  swallowing/breathing.
-- Clearly unrelated non-dental questions remain blocked.
+- Patient `/ai/chat-rag` and `/ai/chat-rag/stream` share the same routing
+  decisions: `medication_guard`, `refuse_unrelated`, or `dental_rag`.
 - Medication requests are guarded before RAG; the patient chatbot does not
   provide medication names, dosages, or prescription instructions.
+- `PATIENT_SEMANTIC_ROUTER=false` by default. When enabled, an LLM JSON router
+  uses compact conversation state to classify the latest message.
+- Conversation state includes current mode, X-ray-context availability, active
+  findings, latest question, follow-up intent, and concise-answer mode.
+- Follow-up questions in the same X-ray thread inherit prior context. For
+  example, `هل حالتي خطيرة؟` should receive a short severity-focused answer,
+  while `شو أعمل؟` should receive practical next steps.
+- The chatbot avoids repeating full X-ray findings, finding counts, and the
+  same AI disclaimer on every follow-up unless the patient asks for full
+  details, such as `اشرح كل النتائج`.
+- Clearly unrelated non-dental questions remain blocked.
 - Doctor AI and Customer Care behavior were not changed.
 
 ## Patient X-ray Recommendations

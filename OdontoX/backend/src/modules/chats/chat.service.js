@@ -486,6 +486,9 @@ const uniqueItems = (items, maxItems) => {
   return result;
 };
 
+const summarizeHistoryRoles = (history) =>
+  Array.isArray(history) ? history.slice(-2).map((turn) => turn && turn.role ? turn.role : "unknown") : [];
+
 const priorityRank = {
   "Routine follow-up": 1,
   "Follow-up recommended": 2,
@@ -1127,6 +1130,14 @@ const createAgentMessage = async ({ chatId, userId, question }) => {
     sessionMessages,
     userId,
     userMessage?.id ?? null
+  );
+  console.info(
+    "[Patient Chat] non-stream context",
+    {
+      chat_id: Number(chatId),
+      history_len: chatHistory.length,
+      last_roles: summarizeHistoryRoles(chatHistory),
+    }
   );
 
   const assistantReply = await buildMockAgentReply({

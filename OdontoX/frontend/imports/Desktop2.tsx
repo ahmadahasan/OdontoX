@@ -3,6 +3,10 @@ import { Link } from "react-router";
 import { OdontoXBrand } from "../app/components/OdontoXBrand";
 import { PublicSupportWidget } from "../app/components/PublicSupportWidget";
 import svgPaths from "./svg-st3kugr4zk";
+import heroAiDemoVideo from "./landing-media/hero-ai-demo.mp4";
+import aiXrayPreviewImage from "./landing-media/ai-xray-preview.jpeg";
+import modelWorkflowVideo from "./landing-media/model-workflow.mp4";
+import dashboardPreviewImage from "./landing-media/dashboard-preview.jpeg";
 
 const makeSvgDataUrl = (label: string, from: string, to: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
@@ -10,8 +14,6 @@ const makeSvgDataUrl = (label: string, from: string, to: string) =>
   )}`;
 
 const imgCustomerCare = makeSvgDataUrl("Customer Care", "#7f8ea3", "#4a5568");
-const imgXRayImage = makeSvgDataUrl("X-Ray Preview", "#495566", "#2f3946");
-const imgUntitledDesign121 = makeSvgDataUrl("Dashboard Preview", "#6b7280", "#3f4652");
 
 type LandingSectionId = "model" | "features";
 
@@ -98,9 +100,21 @@ function Buttons() {
 
 function Hero() {
   return (
-    <section className="absolute content-stretch flex flex-col gap-[48px] items-center justify-center left-[88px] pb-[124px] pt-[120px] px-[64px] top-[118px] w-[1280px]" data-name="Hero 1">
+    <section className="absolute content-stretch flex flex-col gap-[28px] items-center justify-center left-[88px] pb-[124px] pt-[120px] px-[24px] top-[118px] w-[1280px]" data-name="Hero 1">
       <Text />
       <Buttons />
+      <div className="relative mt-[-4px] h-[clamp(380px,38vw,560px)] w-[min(1240px,calc(100vw-32px))] overflow-hidden rounded-[8px] bg-black">
+        <video
+          className="h-full w-full object-cover"
+          src={heroAiDemoVideo}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          aria-label="OdontoX AI tool preview"
+        />
+      </div>
     </section>
   );
 }
@@ -175,7 +189,18 @@ function Group2() {
         <p className="leading-[1.1] mb-0">&nbsp;</p>
         <p className="leading-[1.1]">Feedback and confirmations help improve system accuracy.</p>
       </div>
-      <div className="-translate-x-1/2 absolute bg-[#c4c4c4] border border-solid border-white h-[340px] left-[calc(50%-347px)] rounded-[52px] top-[2382px] w-[604px]" data-name="Process step background" />
+      <div className="-translate-x-1/2 absolute h-[340px] left-[calc(50%-347px)] overflow-hidden rounded-[52px] top-[2382px] w-[604px] border border-solid border-white bg-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.45)]" data-name="Process step background">
+        <video
+          className="h-full w-full object-cover"
+          src={modelWorkflowVideo}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          aria-label="How OdontoX model works"
+        />
+      </div>
       <div className="absolute flex h-[367.039px] items-center justify-center left-[749.34px] top-[2385.98px] w-0" style={{ "--transform-inner-width": "1185", "--transform-inner-height": "22" } as React.CSSProperties}>
         <div className="-rotate-90 flex-none">
           <div className="h-0 relative w-[367.039px]">
@@ -218,7 +243,7 @@ function Group1() {
       <div className="absolute bg-[rgba(255,255,255,0.15)] border border-solid border-white h-[593px] left-[107px] rounded-[84px] top-[1573px] w-[1270px]" data-name="X-ray image background" />
       <div className="absolute h-[454px] left-[158px] rounded-[36px] top-[1648px] w-[498px]" data-name="X-ray image">
         <div className="absolute inset-0 overflow-hidden pointer-events-none rounded-[36px]">
-          <img alt="" className="absolute h-[112.1%] left-[-25.02%] max-w-none top-[-6.06%] w-[150%]" src={imgXRayImage} />
+          <img alt="AI-assisted dental X-ray preview" className="h-full w-full object-contain bg-black" src={aiXrayPreviewImage} />
         </div>
       </div>
       <div className="-translate-y-1/2 absolute flex flex-col font-['Inter'] font-normal h-[332px] justify-center leading-[0] left-[709px] not-italic text-[20px] text-white top-[1875px] tracking-[-0.4px] w-[620px] whitespace-pre-wrap">
@@ -400,9 +425,9 @@ function Group3() {
       <p className="absolute font-['Inter'] font-bold leading-[1.1] left-[134px] not-italic text-[36px] text-white top-[2977px] tracking-[-0.72px] whitespace-nowrap">Designed for Dental Professionals</p>
       <div className="absolute flex h-[694.118px] items-center justify-center left-[776px] top-[2700px] w-[689.579px]" style={{ "--transform-inner-width": "1185", "--transform-inner-height": "22" } as React.CSSProperties}>
         <div className="flex-none rotate-[-24.71deg]">
-          <div className="h-[526.188px] relative w-[516.931px]" data-name="Untitled design (12) 1">
-            <div className="absolute inset-0 overflow-hidden pointer-events-none">
-              <img alt="" className="absolute h-full left-[-38.74%] max-w-none top-0 w-[180.96%]" src={imgUntitledDesign121} />
+          <div className="h-[526.188px] relative w-[516.931px] overflow-visible" data-name="Dashboard preview">
+            <div className="absolute inset-[-18%_-34%_-10%_-34%] overflow-hidden pointer-events-none">
+              <img alt="OdontoX dentist dashboard preview" className="h-full w-full scale-[1.08] object-cover object-center" src={dashboardPreviewImage} />
             </div>
           </div>
         </div>
