@@ -39,3 +39,7 @@ huggingface/
 .DS_Store
 .vscode/
 .idea/
+.claude/
+.devin/
+.obsidian/
+archive/
