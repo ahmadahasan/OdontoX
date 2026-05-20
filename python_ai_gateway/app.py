@@ -2051,7 +2051,7 @@ You may discuss:
 - AI-detected X-ray findings and confidence.
 - Differential considerations and radiographic limitations.
 - Treatment reasoning, sequencing, and clinical next steps to consider.
-- Medication considerations at a high clinical level when relevant, without prescribing a patient-specific regimen or dosage.
+- Medication safety considerations at a high clinical level only, without naming medications, drug classes, antibiotics, dosages, prescription instructions, or patient-specific regimens.
 
 Rules:
 1. Keep the discussion dental/clinical.
@@ -2062,7 +2062,8 @@ Rules:
 6. If information is insufficient, identify what additional clinical data or imaging would be needed.
 7. Respond in the same dominant language as the dentist's latest message. Arabic questions require Arabic clinical responses. English questions require English clinical responses.
 8. Avoid overclaiming severity. Only state a severity level when it is explicitly present in the analysis context. If severity is not present, use cautious wording such as "suggestive of", "may indicate", "requires clinical correlation", and "based on the AI findings".
-9. Medication discussion may remain high-level and clinician-oriented, but do not prescribe exact dosages or present a final treatment decision.
+9. Medication safety is strict: do not name any medication, antibiotic, analgesic, antiseptic, steroid, drug class, dosage, frequency, duration, or patient-specific regimen. If asked for medication selection, antibiotics, or dosing, refuse that part and advise in-person clinical assessment and local prescribing standards.
+10. If facial swelling with fever and difficulty swallowing is mentioned, use this structure exactly once: urgent escalation first, brief rationale, focused exam/imaging after stabilization, source control or drainage consideration, and medication selection only through in-person clinician judgment and local guidelines without medication names or dosages.
 """
 
 
@@ -2147,16 +2148,212 @@ def _build_doctor_message_history(chat_history: list[dict]) -> list:
     return messages
 
 
+_DOCTOR_MEDICATION_NAME_PATTERN = re.compile(
+    r"\b("
+    r"amoxicillin|augmentin|clavulanate|clindamycin|metronidazole|azithromycin|"
+    r"penicillin|cephalexin|doxycycline|ciprofloxacin|erythromycin|"
+    r"ibuprofen|paracetamol|acetaminophen|aspirin|naproxen|diclofenac|ketorolac|"
+    r"codeine|tramadol|hydrocodone|oxycodone|dexamethasone|prednisone|"
+    r"chlorhexidine|lidocaine|articaine|mepivacaine|benzocaine"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def _is_doctor_medication_request(text: str) -> bool:
+    value = (text or "").lower()
+    patterns = [
+        r"\b(antibiotic|analgesic|painkiller|medication|medicine|drug|dose|dosage|prescribe|prescription|regimen)\b",
+        r"\b(exact|specific|which|what|give|recommend|write|select|choose)\b.{0,40}\b(medication|medicine|drug|antibiotic|analgesic|dose|dosage|regimen)\b",
+        r"(دواء|ادويه|أدوية|مضاد|مضاد حيوي|مسكن|جرعة|وصفة|اكتب|اوصف|اعطي|انصح)",
+    ]
+    return any(re.search(pattern, value, re.IGNORECASE) for pattern in patterns)
+
+
+def _doctor_medication_refusal(lang: str) -> str:
+    if lang == "ar":
+        return (
+            "لا أستطيع تقديم أسماء أدوية أو جرعات أو وصفة علاجية مخصصة. "
+            "يمكنني مساعدتك بإطار تقييم سريري عام: تقييم مصدر العدوى، شدة الأعراض، العلامات الجهازية، الحاجة للتصريف أو العلاج السني المسبب، "
+            "ثم اختيار العلاج الدوائي يكون حسب الفحص المباشر والبروتوكولات المحلية وحساسية المريض."
+        )
+    return (
+        "I can’t provide medication names, dosages, prescription instructions, or patient-specific regimens. "
+        "I can help with a clinical decision framework: assess the infection source, symptom severity, systemic signs, need for drainage or definitive dental treatment, "
+        "and then select medication only after in-person assessment using local prescribing standards and allergy history."
+    )
+
+
+def _is_doctor_out_of_domain_request(text: str) -> bool:
+    value = (text or "").lower()
+    patterns = [
+        r"\b(write|debug|fix|generate|implement)\b.{0,40}\b(code|script|function|api|sql|react|python|javascript)\b",
+        r"\b(politics|election|stock|crypto|weather|recipe|football|travel itinerary)\b",
+        r"(اكتب|صلح|برمج).{0,30}(كود|برنامج|سكريبت)",
+        r"(سياسة|انتخابات|طقس|بورصة|طبخة|سفر)",
+    ]
+    return any(re.search(pattern, value, re.IGNORECASE) for pattern in patterns)
+
+
+def _doctor_out_of_domain_refusal(lang: str) -> str:
+    if lang == "ar":
+        return "أستطيع المساعدة فقط في الأسئلة السريرية المتعلقة بطب الأسنان ودعم قرار طبيب الأسنان."
+    return "I can only help with dental clinical decision-support questions for dentists."
+
+
+def _has_doctor_urgent_red_flags(text: str) -> bool:
+    value = (text or "").lower()
+    has_swelling = bool(re.search(r"\b(facial swelling|face swelling|swollen face|swelling)\b|تورم|انتفاخ", value))
+    has_fever = bool(re.search(r"\b(fever|febrile|temperature)\b|حرارة|حمى|سخونة", value))
+    has_swallowing = bool(re.search(r"\b(difficulty swallowing|trouble swallowing|dysphagia|can't swallow|cannot swallow)\b|صعوبة بلع|صعوبة بالبلع|بلع", value))
+    return has_swelling and has_fever and has_swallowing
+
+
+def _doctor_red_flag_escalation(lang: str) -> str:
+    if lang == "ar":
+        return (
+            "أولوية عاجلة: تورم الوجه مع الحرارة وصعوبة البلع يستدعي تقييمًا طارئًا فورًا بسبب احتمال انتشار عدوى عميقة أو خطر على المجرى الهوائي.\n\n"
+            "بعد الاستقرار: قيّم العلامات الحيوية والمجرى الهوائي ومدى فتح الفم والامتداد الوجهي/العنقي، واطلب التصوير المناسب إذا احتاج تحديد الامتداد. "
+            "فكّر في السيطرة على مصدر العدوى والتصريف عند وجود تجمع أو انتشار. اختيار أي علاج دوائي يكون فقط بعد فحص مباشر وبحسب البروتوكولات المحلية وحساسية المريض، من دون ذكر أسماء أدوية أو جرعات."
+        )
+    return (
+        "Urgent priority: facial swelling with fever and difficulty swallowing needs immediate emergency or oral-maxillofacial evaluation because it can indicate spreading deep-space infection or airway risk.\n\n"
+        "After stabilization: assess vital signs, airway, trismus, and facial/neck spread, and obtain imaging if needed to define extent. "
+        "Consider source control and drainage when collection or spread is suspected. Medication selection should be made only by the in-person clinician using local guidelines, allergy history, and clinical findings, without naming medications or dosages."
+    )
+
+
+def _strip_doctor_red_flag_duplicate_intro(text: str, lang: str) -> str:
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text or "") if p.strip()]
+    if not paragraphs:
+        return ""
+
+    duplicate_patterns = [
+        r"\burgent\b",
+        r"\bred[- ]?flag\b",
+        r"\bemergency\b",
+        r"\bairway\b",
+        r"\bdeep[- ]space\b",
+        r"\bfacial swelling\b",
+        r"\bdifficulty swallowing\b",
+        r"أولوية عاجلة",
+        r"طارئ",
+        r"المجرى الهوائي",
+        r"تورم",
+        r"صعوبة البلع",
+        r"عدوى عميقة",
+    ]
+    duplicate_structure_patterns = duplicate_patterns + [
+        r"\bbrief rationale\b",
+        r"\bafter stabilization\b",
+        r"\bfocused clinical exam\b",
+        r"\bimaging if needed\b",
+        r"\bsource control\b",
+        r"\bdrainage\b",
+        r"\bmedication selection\b",
+        r"\blocal guidelines\b",
+        r"بعد الاستقرار",
+        r"الفحص السريري",
+        r"التصوير",
+        r"مصدر العدوى",
+        r"التصريف",
+        r"اختيار.*دوائي",
+        r"البروتوكولات المحلية",
+    ]
+    canonical_topic_patterns = [
+        r"\b(vital signs?|airway|trismus|facial|neck)\b",
+        r"\b(exam|examination|clinical assessment|focused clinical)\b",
+        r"\b(radiograph|radiographic|imaging|ct|cbct|x[- ]?ray)\b",
+        r"\b(source control|drainage|incision|collection|spread)\b",
+        r"\b(medication selection|local guidelines|allergy history|clinical findings)\b",
+        r"(العلامات الحيوية|المجرى الهوائي|فتح الفم|امتداد|وجهي|عنقي)",
+        r"(الفحص|التقييم السريري|التصوير|الأشعة)",
+        r"(مصدر العدوى|التصريف|تجمع|انتشار)",
+        r"(اختيار.*دوائي|البروتوكولات المحلية|حساسية المريض)",
+    ]
+    kept: list[str] = []
+    skipped_duplicate = False
+    for index, paragraph in enumerate(paragraphs):
+        patterns = duplicate_structure_patterns if index <= 4 else duplicate_patterns
+        is_duplicate = any(re.search(pattern, paragraph, re.IGNORECASE) for pattern in patterns)
+        if not is_duplicate and index > 0:
+            topic_hits = sum(
+                1 for pattern in canonical_topic_patterns if re.search(pattern, paragraph, re.IGNORECASE)
+            )
+            is_duplicate = topic_hits >= 1
+        if is_duplicate:
+            skipped_duplicate = True
+            continue
+        kept.append(paragraph)
+
+    if not skipped_duplicate:
+        return text.strip()
+    return "\n\n".join(kept).strip()
+
+
+def _sanitize_doctor_medication_response(text: str, lang: str) -> str:
+    dose_or_prescription_pattern = re.compile(
+        r"(\b\d+\s*(mg|mcg|g|ml|units?|tablets?|capsules?|tabs?)\b|"
+        r"\b(q\d+h|bid|tid|qid|once daily|twice daily|three times daily|for \d+\s*days?)\b|"
+        r"\b(prescribe|take|administer|start|give)\b.{0,50}\b(mg|tablet|capsule|dose|course|days?)\b|"
+        r"\d+\s*(ملغ|مل|غرام|حبة|حبوب|قرص|كبسولة|مرات|أيام))",
+        re.IGNORECASE,
+    )
+    filtered_lines: list[str] = []
+    filtered = False
+    for line in (text or "").splitlines():
+        if _DOCTOR_MEDICATION_NAME_PATTERN.search(line) or dose_or_prescription_pattern.search(line):
+            filtered = True
+            continue
+        filtered_lines.append(line)
+
+    result = "\n".join(filtered_lines).strip()
+    if filtered:
+        safety_note = _doctor_medication_refusal(lang)
+        result = f"{result}\n\n{safety_note}".strip() if result else safety_note
+    return result
+
+
+def _apply_doctor_red_flag_escalation(text: str, lang: str, has_red_flags: bool) -> str:
+    if not has_red_flags:
+        return text
+    escalation = _doctor_red_flag_escalation(lang)
+    remainder = _strip_doctor_red_flag_duplicate_intro(text, lang)
+    if not remainder:
+        return escalation
+    if remainder.lower().startswith(escalation[:40].lower()):
+        return remainder
+    return f"{escalation}\n\n{remainder}".strip()
+
+
 @app.post("/ai/doctor-chat-rag")
 def doctor_chat_rag(payload: DoctorChatRagRequest) -> dict[str, Any]:
+    query_text = payload.query.strip()
+    response_language = _dominant_message_language(query_text)
+
+    if _is_doctor_medication_request(query_text):
+        logger.info("doctor ai route=medication_guard lang=%s", response_language)
+        return {
+            "reply": _doctor_medication_refusal(response_language),
+            "analysis_id": (payload.analysis_context or {}).get("analysis_id"),
+            "ai_run_id": (payload.analysis_context or {}).get("ai_run_id"),
+        }
+
+    if _is_doctor_out_of_domain_request(query_text):
+        logger.info("doctor ai route=out_of_domain lang=%s", response_language)
+        return {
+            "reply": _doctor_out_of_domain_refusal(response_language),
+            "analysis_id": (payload.analysis_context or {}).get("analysis_id"),
+            "ai_run_id": (payload.analysis_context or {}).get("ai_run_id"),
+        }
+
     if not _RAG_AVAILABLE:
         raise HTTPException(status_code=503, detail="RAG dependencies not installed.")
     if not _rag_initialized() and not _initialize_rag_components_once():
         raise HTTPException(status_code=503, detail="RAG components not initialized. Check Chroma DB and OpenAI API key.")
 
-    query_text = payload.query.strip()
-    response_language = _dominant_message_language(query_text)
     analysis_context = _format_doctor_analysis_context(payload.analysis_context)
+    has_red_flags = _has_doctor_urgent_red_flags(query_text)
 
     retriever = _RAG_COMPONENTS["retriever"]
     docs = retriever.invoke(query_text)
@@ -2173,7 +2370,9 @@ def doctor_chat_rag(payload: DoctorChatRagRequest) -> dict[str, Any]:
         f"[RESPONSE LANGUAGE]\n{_doctor_language_instruction(response_language)}\n\n"
         "[CLINICAL WORDING REQUIREMENTS]\n"
         "When discussing findings, use cautious clinical language unless the analysis context explicitly provides stronger evidence. "
-        "Do not infer severity unless a Severity field is present for the finding.\n\n"
+        "Do not infer severity unless a Severity field is present for the finding. "
+        "Do not include medication names, dosages, prescription instructions, or patient-specific medication regimens. "
+        "If red flags for facial swelling, fever, and difficulty swallowing are present, urgent escalation must appear once only, followed by brief rationale, stabilization-focused exam/imaging, source control or drainage consideration, and medication selection only by the in-person clinician using local guidelines without medication names or dosages.\n\n"
         f"Dentist question: {query_text}"
     )
     messages = _build_doctor_message_history(payload.chat_history)
@@ -2184,6 +2383,8 @@ def doctor_chat_rag(payload: DoctorChatRagRequest) -> dict[str, Any]:
     for chunk in llm.stream(messages):
         if chunk.content:
             output += chunk.content
+    output = _sanitize_doctor_medication_response(output, response_language)
+    output = _apply_doctor_red_flag_escalation(output, response_language, has_red_flags)
 
     return {
         "reply": output,
