@@ -1,0 +1,22 @@
+# بيئة بايثون الافتراضية
+venv/
+__pycache__/
+*.pyc
+
+# قاعدة بيانات Chroma (تتبني محلياً)
+chroma_db/
+
+# ملفات مؤقتة
+.gradio/
+*.log
+
+# أسرار ومفاتيح
+.env
+*.json
+
+# ملفات Jupyter checkpoints
+.ipynb_checkpoints/
+
+# أنظمة التشغيل
+.DS_Store
+Thumbs.db

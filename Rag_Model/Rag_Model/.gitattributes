@@ -1,0 +1,6 @@
+chroma_db/chroma.sqlite3 filter=lfs diff=lfs merge=lfs -text
+models/*.pt filter=lfs diff=lfs merge=lfs -text
+chroma_db/**/*.bin filter=lfs diff=lfs merge=lfs -text
+chroma_db/**/*.pickle filter=lfs diff=lfs merge=lfs -text
+chroma_db/**/header.bin filter=lfs diff=lfs merge=lfs -text
+chroma_db/**/length.bin filter=lfs diff=lfs merge=lfs -text

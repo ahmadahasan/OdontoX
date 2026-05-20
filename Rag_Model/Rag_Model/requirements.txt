@@ -1,0 +1,44 @@
+# Dental AI Project - Unified Requirements
+# Includes dependencies for:
+# 1) RAG chatbot (Gradio + YOLO + Chroma)
+# 2) Doctor scheduling agent (FastAPI + LangGraph + PostgreSQL)
+# 3) Database build scripts (Google Drive loader)
+
+# --- AI / YOLO Model ---
+ultralytics
+torch
+torchvision
+
+# --- RAG / LLM ---
+langchain
+langchain-openai
+langchain-community
+langchain-core
+langchain-text-splitters
+langchain-google-community
+langgraph
+chromadb
+openai
+sentence-transformers
+
+# --- Image Processing ---
+opencv-python
+pillow
+numpy
+
+# --- UI ---
+gradio>=5.6.0
+
+# --- Utilities ---
+python-dotenv
+tqdm
+
+# --- Google Drive (for build_database.py) ---
+google-auth
+
+# --- Doctor Agent (PostgreSQL + LangGraph + API) ---
+fastapi
+uvicorn
+watchfiles
+sqlalchemy>=2.0
+psycopg[binary]
