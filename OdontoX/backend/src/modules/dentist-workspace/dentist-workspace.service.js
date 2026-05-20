@@ -284,8 +284,13 @@ const searchPatientsForInvite = async ({ dentistId, query = {} }) => {
     LEFT JOIN patients p ON p.user_id = u.id
     LEFT JOIN clinics c ON c.id = p.clinic_id
     WHERE u.is_active = 1
-      AND p.clinic_id = :clinicId
-      AND (u.full_name LIKE :q OR u.email LIKE :q OR u.phone LIKE :q)
+      AND (p.clinic_id = :clinicId OR p.clinic_id IS NULL)
+      AND (
+        u.full_name LIKE :q
+        OR u.email LIKE :q
+        OR u.phone LIKE :q
+        OR CAST(u.id AS CHAR) LIKE :q
+      )
     ORDER BY
       CASE WHEN p.clinic_id = :clinicId THEN 0 ELSE 1 END,
       u.full_name ASC

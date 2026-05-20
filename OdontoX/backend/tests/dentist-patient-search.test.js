@@ -147,7 +147,7 @@ afterEach(() => {
 });
 
 describe("dentist patient search", () => {
-  it("searches only within the assigned dentist clinic", async () => {
+  it("searches registered patients in the assigned clinic or not assigned to a clinic", async () => {
     queuedRows = [
       [{ clinic_id: 7, clinic_name: "Main Clinic", dentist_name: "Dr. Search" }],
       [
@@ -160,6 +160,15 @@ describe("dentist patient search", () => {
           clinic_name: "Main Clinic",
           has_pending_invite: 0,
         },
+        {
+          user_id: 13,
+          full_name: "Faisal Unassigned",
+          email: "faisal.unassigned@example.test",
+          phone: "+1555013",
+          clinic_id: null,
+          clinic_name: null,
+          has_pending_invite: 1,
+        },
       ],
     ];
 
@@ -170,7 +179,8 @@ describe("dentist patient search", () => {
     });
 
     assert.equal(queryCalls.length, 2);
-    assert.match(queryCalls[1].sql, /p\.clinic_id = :clinicId/i);
+    assert.match(queryCalls[1].sql, /\(p\.clinic_id = :clinicId OR p\.clinic_id IS NULL\)/i);
+    assert.match(queryCalls[1].sql, /CAST\(u\.id AS CHAR\) LIKE :q/i);
     assert.equal(queryCalls[1].replacements.clinicId, 7);
     assert.equal(queryCalls[1].replacements.q, "%faisal%");
     assert.deepEqual(result.meta, {});
@@ -184,6 +194,16 @@ describe("dentist patient search", () => {
         clinic_name: "Main Clinic",
         is_in_my_clinic: true,
         has_pending_invite: false,
+      },
+      {
+        user_id: 13,
+        full_name: "Faisal Unassigned",
+        email: "faisal.unassigned@example.test",
+        phone: "+1555013",
+        clinic_id: null,
+        clinic_name: null,
+        is_in_my_clinic: false,
+        has_pending_invite: true,
       },
     ]);
   });

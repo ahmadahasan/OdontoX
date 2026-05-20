@@ -133,19 +133,25 @@ export function Patients() {
 
   const cards = useMemo(() => {
     const value = query.trim().toLowerCase();
-
-    if (value.length >= 2) {
-      return searchResults.map(fromSearchResult);
-    }
-
-    return patients
+    const localMatches = patients
       .filter(
         (patient) =>
           patient.name.toLowerCase().includes(value) ||
           patient.email.toLowerCase().includes(value) ||
-          patient.phone.toLowerCase().includes(value),
+          patient.phone.toLowerCase().includes(value) ||
+          patient.id.toLowerCase().includes(value),
       )
       .map(fromClinicPatient);
+
+    if (value.length >= 2) {
+      const localIds = new Set(localMatches.map((patient) => patient.id));
+      const globalMatches = searchResults
+        .map(fromSearchResult)
+        .filter((patient) => !localIds.has(patient.id));
+      return [...localMatches, ...globalMatches];
+    }
+
+    return localMatches;
   }, [patients, query, searchResults]);
 
   async function handleInvite(patient: CardPatient) {
