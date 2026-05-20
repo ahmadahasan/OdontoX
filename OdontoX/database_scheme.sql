@@ -15,6 +15,8 @@ SET FOREIGN_KEY_CHECKS = 0;
 
 DROP TABLE IF EXISTS tos_acceptance;
 DROP TABLE IF EXISTS user_privacy;
+DROP TABLE IF EXISTS doctor_ai_feedback;
+DROP TABLE IF EXISTS doctor_ai_analyses;
 DROP TABLE IF EXISTS ai_feedback;
 DROP TABLE IF EXISTS activity_logs;
 DROP TABLE IF EXISTS notifications;
@@ -138,11 +140,13 @@ CREATE TABLE chat_sessions (
   title VARCHAR(255) NULL,
   last_message_at DATETIME NULL,
   status ENUM('active','closed') DEFAULT 'active',
+  is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
   PRIMARY KEY (id),
   KEY idx_chat_sessions_clinic_id (clinic_id),
   KEY idx_chat_sessions_patient_id (patient_id),
   KEY idx_chat_sessions_dentist_id (dentist_id),
   KEY idx_chat_sessions_type_status (type, status),
+  KEY idx_chat_sessions_doctor_ai_pinned (type, dentist_id, patient_id, clinic_id, status, is_pinned, last_message_at),
   CONSTRAINT fk_chat_sessions_clinic FOREIGN KEY (clinic_id) REFERENCES clinics(id) ON DELETE SET NULL,
   CONSTRAINT fk_chat_sessions_patient FOREIGN KEY (patient_id) REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT fk_chat_sessions_dentist FOREIGN KEY (dentist_id) REFERENCES users(id) ON DELETE SET NULL
@@ -451,6 +455,39 @@ CREATE TABLE ai_feedback (
   KEY idx_ai_feedback_user_id (user_id),
   CONSTRAINT fk_ai_feedback_run FOREIGN KEY (run_id) REFERENCES ai_runs(id) ON DELETE CASCADE,
   CONSTRAINT fk_ai_feedback_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE doctor_ai_analyses (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  doctor_id BIGINT NOT NULL,
+  ai_run_id BIGINT NULL,
+  original_filename VARCHAR(255) NULL,
+  storage_path VARCHAR(500) NOT NULL,
+  annotated_image_path VARCHAR(500) NULL,
+  report_payload JSON NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_doctor_ai_analyses_doctor_id (doctor_id),
+  KEY idx_doctor_ai_analyses_ai_run_id (ai_run_id),
+  CONSTRAINT fk_doctor_ai_analyses_doctor FOREIGN KEY (doctor_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_doctor_ai_analyses_ai_run FOREIGN KEY (ai_run_id) REFERENCES ai_runs(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE doctor_ai_feedback (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  doctor_id BIGINT NOT NULL,
+  doctor_ai_analysis_id BIGINT NOT NULL,
+  ai_run_id BIGINT NULL,
+  feedback_text TEXT NOT NULL,
+  rating TINYINT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_doctor_ai_feedback_doctor_id (doctor_id),
+  KEY idx_doctor_ai_feedback_analysis_id (doctor_ai_analysis_id),
+  KEY idx_doctor_ai_feedback_ai_run_id (ai_run_id),
+  CONSTRAINT fk_doctor_ai_feedback_doctor FOREIGN KEY (doctor_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_doctor_ai_feedback_analysis FOREIGN KEY (doctor_ai_analysis_id) REFERENCES doctor_ai_analyses(id) ON DELETE CASCADE,
+  CONSTRAINT fk_doctor_ai_feedback_ai_run FOREIGN KEY (ai_run_id) REFERENCES ai_runs(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE user_privacy (

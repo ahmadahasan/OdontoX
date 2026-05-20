@@ -2,8 +2,75 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router';
 import { ArrowLeft, User, Pill, FileText, Image, Brain, History } from 'lucide-react';
 import { mockApi, Patient, XRay, Prescription, TreatmentPlan, AiResult, Appointment } from '../services/mockApi';
+import { toApiUrl } from '../../../app/lib/api';
+import { getStoredToken } from '../lib/auth';
 
 const medicineColors = ['#ffffff', '#ff6f75', '#99c36a', '#a48bf0'];
+
+function AuthenticatedImage({
+  src,
+  alt,
+  className,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+}) {
+  const [blobUrl, setBlobUrl] = useState('');
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!src || !token) {
+      setBlobUrl('');
+      setLoadState('error');
+      return;
+    }
+
+    let cancelled = false;
+    let createdUrl = '';
+    setBlobUrl('');
+    setLoadState('loading');
+
+    (async () => {
+      try {
+        const response = await fetch(toApiUrl(src), {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const blob = await response.blob();
+        createdUrl = URL.createObjectURL(blob);
+        if (!cancelled) {
+          setBlobUrl(createdUrl);
+          setLoadState('ready');
+        }
+      } catch (_error) {
+        if (!cancelled) {
+          setLoadState('error');
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
+    };
+  }, [src]);
+
+  if (loadState === 'ready' && blobUrl) {
+    return <img src={blobUrl} alt={alt} className={className} />;
+  }
+
+  return (
+    <div className={`${className || ''} flex items-center justify-center bg-black/25 text-center text-[12px] text-white/55`}>
+      {loadState === 'loading' ? 'Loading image...' : 'Image unavailable'}
+    </div>
+  );
+}
 
 export function PatientDetail() {
   const { patientId } = useParams<{ patientId: string }>();
@@ -241,7 +308,11 @@ export function PatientDetail() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {xrays.map((xray) => (
               <div key={xray.id} className="rounded-[15px] border border-white/80 bg-[#454545] p-4">
-                <img src={xray.imageUrl} alt={xray.type} className="w-full h-48 object-cover rounded-lg mb-3" />
+                <AuthenticatedImage
+                  src={xray.imageUrl}
+                  alt={xray.type}
+                  className="w-full h-48 object-cover rounded-lg mb-3"
+                />
                 <h3 className="font-['Inter:Bold',sans-serif] text-white mb-2">{xray.type}</h3>
                 <p className="text-white/70 text-[14px] mb-2">Date: {xray.date}</p>
                 <span className={`px-2 py-1 rounded text-sm ${
@@ -279,7 +350,7 @@ export function PatientDetail() {
                 </div>
 
                 {result.processedImageUrl || result.originalImageUrl ? (
-                  <img
+                  <AuthenticatedImage
                     src={result.processedImageUrl || result.originalImageUrl}
                     alt={result.filename}
                     className="mb-4 h-56 w-full rounded-lg border border-white/20 bg-black/20 object-cover"

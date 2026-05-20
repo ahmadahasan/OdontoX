@@ -21,6 +21,7 @@ const {
   getSchedulingReply,
 } = require("./providers/scheduling.provider");
 const { User } = require("../../models");
+const { bookAppointment } = require("../../services/appointment-booking.service");
 // Phase 4c — HMAC booking-grant token for identity propagation.
 const { createBookingGrantToken } = require("../../utils/hmac-token");
 
@@ -293,6 +294,37 @@ const schedulingChatHandler = asyncHandler(async (req, res) => {
   });
 });
 
+// POST /api/ai/scheduling-book
+// Patient Scheduling Assistant booking path. This intentionally skips the
+// Treatment Plan OTP requirement while reusing the same slot validation and
+// race-safe booking service.
+const schedulingBookHandler = asyncHandler(async (req, res) => {
+  const { slot_id, dentist_id } = req.body || {};
+
+  if (!slot_id) {
+    throw new ApiError(400, "slot_id is required");
+  }
+
+  if (!dentist_id) {
+    throw new ApiError(400, "dentist_id is required");
+  }
+
+  const data = await bookAppointment({
+    actorId: req.user.id,
+    payload: {
+      slot_id,
+      dentist_id,
+    },
+    requireOtp: false,
+  });
+
+  res.status(201).json({
+    success: true,
+    message: "Scheduling appointment booked successfully",
+    data,
+  });
+});
+
 module.exports = {
   analyzeXrayHandler,
   createAssistantMessageHandler,
@@ -303,4 +335,5 @@ module.exports = {
   getXrayResults,
   generateTreatmentPlanHandler,
   schedulingChatHandler,
+  schedulingBookHandler,
 };

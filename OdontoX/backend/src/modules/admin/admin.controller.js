@@ -129,6 +129,34 @@ const deleteSchedule = asyncHandler(async (req, res) => {
   send(res, 200, "Admin schedule deleted successfully", await service.deleteAdminSchedule(req.params.scheduleId));
 });
 
+const previewDoctorSlots = asyncHandler(async (req, res) => {
+  requireFields(req.body, ["date_from", "date_to"]);
+  send(
+    res,
+    200,
+    "Doctor slots preview generated successfully",
+    await service.previewDoctorSlotGeneration({
+      dentistId: req.params.dentistId,
+      dateFrom: req.body.date_from,
+      dateTo: req.body.date_to,
+    })
+  );
+});
+
+const generateDoctorSlots = asyncHandler(async (req, res) => {
+  requireFields(req.body, ["date_from", "date_to"]);
+  send(
+    res,
+    201,
+    "Doctor slots generated successfully",
+    await service.generateDoctorSlots({
+      dentistId: req.params.dentistId,
+      dateFrom: req.body.date_from,
+      dateTo: req.body.date_to,
+    })
+  );
+});
+
 const getXrays = asyncHandler(async (req, res) => {
   send(res, 200, "Admin X-rays fetched successfully", await service.listXrays(req.query));
 });
@@ -163,6 +191,40 @@ const updateMessageReport = asyncHandler(async (req, res) => {
   send(res, 200, "Admin message report updated successfully", data);
 });
 
+const getDoctorAiFeedback = asyncHandler(async (req, res) => {
+  send(
+    res,
+    200,
+    "Doctor AI feedback fetched successfully",
+    await service.listDoctorAiFeedback()
+  );
+});
+
+const getDoctorAiFeedbackImage = asyncHandler(async (req, res) => {
+  const { absolutePath } = await service.getDoctorAiFeedbackFile({
+    feedbackId: req.params.feedbackId,
+    kind: "original",
+  });
+  res.sendFile(absolutePath);
+});
+
+const getDoctorAiFeedbackAnnotatedImage = asyncHandler(async (req, res) => {
+  const { absolutePath } = await service.getDoctorAiFeedbackFile({
+    feedbackId: req.params.feedbackId,
+    kind: "annotated",
+  });
+  res.sendFile(absolutePath);
+});
+
+const getCustomerCareFeedback = asyncHandler(async (req, res) => {
+  send(
+    res,
+    200,
+    "Customer care feedback fetched successfully",
+    await service.listCustomerCareFeedback(req.query)
+  );
+});
+
 const getActivityLogs = asyncHandler(async (req, res) => {
   send(res, 200, "Admin activity logs fetched successfully", await service.listAdminActivityLogs(req.query));
 });
@@ -191,12 +253,18 @@ module.exports = {
   createSchedule,
   updateSchedule,
   deleteSchedule,
+  previewDoctorSlots,
+  generateDoctorSlots,
   getXrays,
   getAiRuns,
   getAiRun,
   getReports,
   getMessageReports,
   updateMessageReport,
+  getDoctorAiFeedback,
+  getDoctorAiFeedbackImage,
+  getDoctorAiFeedbackAnnotatedImage,
+  getCustomerCareFeedback,
   getActivityLogs,
   getActivityLog,
 };

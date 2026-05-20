@@ -1,7 +1,13 @@
-import { apiRequest } from "../../../app/lib/api";
+import { apiRequest, toApiUrl } from "../../../app/lib/api";
 import { getStoredToken, getStoredUser } from "../lib/auth";
 
 type Envelope<T> = { success: boolean; data: T };
+type SearchEnvelope<T> = Envelope<T> & {
+  message?: string;
+  meta?: {
+    search_unavailable_reason?: string;
+  };
+};
 
 const token = () => getStoredToken();
 const unwrap = async <T>(promise: Promise<Envelope<T>>) => (await promise).data;
@@ -25,6 +31,13 @@ export interface PatientSearchResult {
   clinicName?: string;
   isInMyClinic: boolean;
   hasPendingInvite: boolean;
+}
+
+export interface Specialist {
+  dentistId: string;
+  fullName: string;
+  specialization?: string | null;
+  email?: string | null;
 }
 
 export interface Conversation {
@@ -77,6 +90,8 @@ export interface Slot {
 
 export interface XRay {
   id: string;
+  reviewId?: string;
+  reportId?: string;
   patientId: string;
   patientName: string;
   date: string;
@@ -160,11 +175,71 @@ export interface DentistProfile {
   specialty: string;
   licenseNumber: string;
   phone: string;
+  profilePictureUrl?: string | null;
   clinicName?: string;
   bio?: string;
   linkedinUrl?: string;
   facebookUrl?: string;
   instagramUrl?: string;
+}
+
+export interface DoctorAiAnalysis {
+  id: string;
+  aiRunId?: string | null;
+  originalFilename?: string | null;
+  createdAt: string;
+  imageUrl: string;
+  annotatedImageUrl?: string | null;
+  pdfUrl: string;
+  reportPayload: {
+    title?: string;
+    summary?: string;
+    model_version?: string;
+    findings?: Array<{
+      condition_name?: string;
+      confidence?: number | string | null;
+      x?: number | string | null;
+      y?: number | string | null;
+      w?: number | string | null;
+      h?: number | string | null;
+      points?: Array<[number, number] | number[]>;
+      mask_source?: string | null;
+      detected_at?: string;
+    }>;
+  };
+}
+
+export interface DoctorAiChatMessage {
+  id?: string;
+  role: "user" | "assistant";
+  content: string;
+  type?: "text" | "doctor_ai_analysis";
+  createdAt?: string;
+  analysisId?: string | null;
+  aiRunId?: string | null;
+  originalFilename?: string | null;
+}
+
+export interface DoctorAiChatResponse {
+  reply: string;
+  analysisId: string;
+  aiRunId?: string | null;
+  userMessage?: DoctorAiChatMessage;
+  assistantMessage?: DoctorAiChatMessage;
+  chat?: DoctorAiChat;
+}
+
+export interface DoctorAiChat {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  status: "active" | "closed";
+  isEmpty: boolean;
+  isPinned: boolean;
+  messageCount?: number;
+  analysisId?: string | null;
+  aiRunId?: string | null;
 }
 
 const dayFromApi: Record<string, string> = {
@@ -216,6 +291,13 @@ const mapPatientSearchResult = (row: any): PatientSearchResult => ({
   clinicName: row.clinic_name || undefined,
   isInMyClinic: Boolean(row.is_in_my_clinic),
   hasPendingInvite: Boolean(row.has_pending_invite),
+});
+
+const mapSpecialist = (row: any): Specialist => ({
+  dentistId: String(row.dentist_id),
+  fullName: row.full_name || "Dentist",
+  specialization: row.specialization || null,
+  email: row.email || null,
 });
 
 const mapConversation = (row: any): Conversation => ({
@@ -272,13 +354,50 @@ const mapSlot = (row: any): Slot => ({
 
 const mapXray = (row: any): XRay => ({
   id: String(row.id),
+  reviewId: row.review_id ? String(row.review_id) : undefined,
+  reportId: row.report_id ? String(row.report_id) : undefined,
   patientId: String(row.patient_id || ""),
   patientName: row.patient_name || "Patient",
   date: row.created_at ? String(row.created_at).slice(0, 10) : "",
   type: row.original_filename || "Dental X-ray",
-  imageUrl: row.storage_path ? `http://localhost:5000/${row.storage_path}` : "",
+  imageUrl: `/xrays/${row.id}/file`,
   status: row.review_status === "reviewed" ? "reviewed" : "pending",
   notes: row.review_notes,
+});
+
+const mapDoctorAiAnalysis = (row: any): DoctorAiAnalysis => ({
+  id: String(row.id),
+  aiRunId: row.ai_run_id == null ? null : String(row.ai_run_id),
+  originalFilename: row.original_filename || null,
+  createdAt: row.created_at || "",
+  imageUrl: row.image_url || `/dentists/me/ai/analyses/${row.id}/image`,
+  annotatedImageUrl: row.annotated_image_url || null,
+  pdfUrl: row.pdf_url || `/dentists/me/ai/analyses/${row.id}/pdf`,
+  reportPayload: row.report_payload || {},
+});
+
+const mapDoctorAiChat = (row: any): DoctorAiChat => ({
+  id: String(row.id),
+  title: row.title || `Chat ${row.id}`,
+  createdAt: row.created_at || "",
+  updatedAt: row.updated_at || row.created_at || "",
+  status: row.status === "closed" ? "closed" : "active",
+  isEmpty: Boolean(row.is_empty),
+  isPinned: Boolean(row.is_pinned),
+  messageCount: row.message_count == null ? undefined : Number(row.message_count),
+  analysisId: row.analysis_id == null ? null : String(row.analysis_id),
+  aiRunId: row.ai_run_id == null ? null : String(row.ai_run_id),
+});
+
+const mapDoctorAiChatMessage = (row: any): DoctorAiChatMessage => ({
+  id: row.id == null ? undefined : String(row.id),
+  role: row.role === "assistant" ? "assistant" : "user",
+  content: row.content || "",
+  type: row.type === "doctor_ai_analysis" ? "doctor_ai_analysis" : "text",
+  createdAt: row.created_at || "",
+  analysisId: row.analysis_id == null ? null : String(row.analysis_id),
+  aiRunId: row.ai_run_id == null ? null : String(row.ai_run_id),
+  originalFilename: row.original_filename || null,
 });
 
 export const mockApi = {
@@ -295,8 +414,8 @@ export const mockApi = {
       upcomingAppointments: appointments.slice(0, 3),
       recentActivity: (data.recent_activity || []).map((item: any) => ({
         id: String(item.id),
-        type: item.action || "activity",
-        message: item.action || "Activity recorded",
+        type: item.type || item.action || "activity",
+        message: item.message || item.action || "Activity recorded",
         timestamp: item.created_at || new Date().toISOString(),
       })),
     };
@@ -308,9 +427,14 @@ export const mockApi = {
     ),
 
   searchPatients: (query: string) =>
-    unwrap<any[]>(
-      apiRequest(`/dentists/me/patient-search?q=${encodeURIComponent(query)}`, { token: token() }),
-    ).then((rows) => rows.map(mapPatientSearchResult)),
+    apiRequest<SearchEnvelope<any[]>>(
+      `/dentists/me/patient-search?q=${encodeURIComponent(query)}`,
+      { token: token() },
+    ).then((response) => ({
+      rows: (response.data || []).map(mapPatientSearchResult),
+      unavailableReason: response.meta?.search_unavailable_reason,
+      message: response.message,
+    })),
 
   invitePatient: (patientId: string) =>
     unwrap<any>(
@@ -321,6 +445,19 @@ export const mockApi = {
         body: JSON.stringify({ patient_id: patientId }),
       }),
     ),
+
+  getSpecialists: (query = "") =>
+    apiRequest<SearchEnvelope<any[]>>(
+      `/dentists/me/specialists${query ? `?q=${encodeURIComponent(query)}` : ""}`,
+      {
+        token: token(),
+      },
+    ).then((response) => {
+      if (response.meta?.search_unavailable_reason === "clinic_unassigned") {
+        throw new Error(response.message || "Specialist referrals are available after your dentist account is assigned to a clinic.");
+      }
+      return (response.data || []).map(mapSpecialist);
+    }),
 
   getConversations: (query = "") =>
     unwrap<any[]>(
@@ -447,6 +584,25 @@ export const mockApi = {
       (rows) => rows.map(mapXray),
     ),
 
+  saveXRayReview: (
+    xrayId: string,
+    review: Omit<Review, "id" | "xrayId" | "createdAt">,
+    reviewId?: string,
+  ) => {
+    const notes = [review.diagnosis, review.findings, review.recommendations].filter(Boolean).join("\n\n");
+    return unwrap<any>(
+      apiRequest(reviewId ? `/dentists/me/reviews/${reviewId}` : `/dentists/me/xrays/${xrayId}/reviews`, {
+        method: reviewId ? "PATCH" : "POST",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          notes,
+          status: "reviewed",
+        }),
+      }),
+    );
+  },
+
   createXRayReview: (xrayId: string, review: Omit<Review, "id" | "xrayId" | "createdAt">) =>
     unwrap<any>(
       apiRequest(`/dentists/me/xrays/${xrayId}/reviews`, {
@@ -470,6 +626,201 @@ export const mockApi = {
       }),
     ),
 
+  downloadReportPdf: async (reportId: string) => {
+    const response = await fetch(toApiUrl(`/reports/${reportId}/pdf`), {
+      headers: { Authorization: `Bearer ${token()}` },
+    });
+
+    if (!response.ok) {
+      let detail = "";
+      try {
+        const payload = await response.json();
+        detail = payload?.message || "";
+      } catch (_error) {
+        detail = await response.text();
+      }
+      throw new Error(detail || "Failed to download AI report PDF");
+    }
+
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `odontox-report-${reportId}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  },
+
+  createDoctorAiAnalysis: (file: File) => {
+    const formData = new FormData();
+    formData.append("image", file);
+    return unwrap<any>(
+      apiRequest("/dentists/me/ai/analyses", {
+        method: "POST",
+        token: token(),
+        body: formData,
+      }),
+    ).then(mapDoctorAiAnalysis);
+  },
+
+  downloadDoctorAiAnalysisPdf: async (analysisId: string) => {
+    const response = await fetch(toApiUrl(`/dentists/me/ai/analyses/${analysisId}/pdf`), {
+      headers: { Authorization: `Bearer ${token()}` },
+    });
+
+    if (!response.ok) {
+      let detail = "";
+      try {
+        const payload = await response.json();
+        detail = payload?.message || "";
+      } catch (_error) {
+        detail = await response.text();
+      }
+      throw new Error(detail || "Failed to download doctor AI analysis PDF");
+    }
+
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `odontox-doctor-ai-analysis-${analysisId}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  },
+
+  submitDoctorAiFeedback: (
+    analysisId: string,
+    payload: { feedbackText: string; rating?: number | null },
+  ) =>
+    unwrap<any>(
+      apiRequest(`/dentists/me/ai/analyses/${analysisId}/feedback`, {
+        method: "POST",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          feedback_text: payload.feedbackText,
+          rating: payload.rating || null,
+        }),
+      }),
+    ),
+
+  sendDoctorAiChatMessage: ({
+    question,
+    analysisId,
+    chatHistory = [],
+  }: {
+    question: string;
+    analysisId?: string | null;
+    chatHistory?: DoctorAiChatMessage[];
+  }) =>
+    unwrap<any>(
+      apiRequest("/dentists/me/ai/chat", {
+        method: "POST",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question,
+          analysis_id: analysisId || undefined,
+          chat_history: chatHistory.slice(-16),
+        }),
+      }),
+    ).then((row): DoctorAiChatResponse => ({
+      reply: row.reply || "",
+      analysisId: String(row.analysis_id || analysisId || ""),
+      aiRunId: row.ai_run_id == null ? null : String(row.ai_run_id),
+    })),
+
+  listDoctorAiChats: () =>
+    unwrap<any[]>(apiRequest("/dentists/me/ai/chats", { token: token() })).then((rows) =>
+      rows.map(mapDoctorAiChat),
+    ),
+
+  createDoctorAiChat: (payload: { title?: string; analysisId?: string | null } = {}) =>
+    unwrap<any>(
+      apiRequest("/dentists/me/ai/chats", {
+        method: "POST",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: payload.title,
+          analysis_id: payload.analysisId || undefined,
+        }),
+      }),
+    ).then(mapDoctorAiChat),
+
+  getDoctorAiChatMessages: (chatId: string) =>
+    unwrap<any[]>(
+      apiRequest(`/dentists/me/ai/chats/${chatId}/messages`, { token: token() }),
+    ).then((rows) => rows.map(mapDoctorAiChatMessage)),
+
+  sendDoctorAiPersistedChatMessage: ({
+    chatId,
+    question,
+    analysisId,
+  }: {
+    chatId: string;
+    question: string;
+    analysisId?: string | null;
+  }) =>
+    unwrap<any>(
+      apiRequest(`/dentists/me/ai/chats/${chatId}/messages`, {
+        method: "POST",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question,
+          analysis_id: analysisId || undefined,
+        }),
+      }),
+    ).then((row): DoctorAiChatResponse => ({
+      reply: row.reply || "",
+      analysisId: String(row.analysis_id || analysisId || ""),
+      aiRunId: row.ai_run_id == null ? null : String(row.ai_run_id),
+      userMessage: row.user_message ? mapDoctorAiChatMessage(row.user_message) : undefined,
+      assistantMessage: row.assistant_message ? mapDoctorAiChatMessage(row.assistant_message) : undefined,
+      chat: row.chat ? mapDoctorAiChat(row.chat) : undefined,
+    })),
+
+  archiveDoctorAiChat: (chatId: string) =>
+    unwrap<any>(
+      apiRequest(`/dentists/me/ai/chats/${chatId}/archive`, {
+        method: "PATCH",
+        token: token(),
+      }),
+    ).then(mapDoctorAiChat),
+
+  renameDoctorAiChat: (chatId: string, title: string) =>
+    unwrap<any>(
+      apiRequest(`/dentists/me/ai/chats/${chatId}`, {
+        method: "PATCH",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      }),
+    ).then(mapDoctorAiChat),
+
+  setDoctorAiChatPinned: (chatId: string, isPinned: boolean) =>
+    unwrap<any>(
+      apiRequest(`/dentists/me/ai/chats/${chatId}/pin`, {
+        method: "PATCH",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_pinned: isPinned }),
+      }),
+    ).then(mapDoctorAiChat),
+
+  deleteDoctorAiChat: (chatId: string) =>
+    unwrap<any>(
+      apiRequest(`/dentists/me/ai/chats/${chatId}`, {
+        method: "DELETE",
+        token: token(),
+      }),
+    ).then(mapDoctorAiChat),
+
   getPatientXRays: (patientId: string) =>
     unwrap<any[]>(apiRequest(`/dentists/me/patients/${patientId}/xrays`, { token: token() })).then(
       (rows) => rows.map(mapXray),
@@ -483,8 +834,8 @@ export const mockApi = {
         id: String(row.id),
         xrayId: String(row.xray_id || ""),
         filename: row.original_filename || "Dental X-ray",
-        originalImageUrl: row.storage_path ? `http://localhost:5000/${row.storage_path}` : "",
-        processedImageUrl: row.processed_image_path ? `http://localhost:5000/${row.processed_image_path}` : "",
+        originalImageUrl: row.xray_id ? `/xrays/${row.xray_id}/file` : "",
+        processedImageUrl: "",
         status: row.status || "",
         modelVersion: row.model_version || "",
         processingTimeMs: row.processing_time_ms,
@@ -577,13 +928,17 @@ export const mockApi = {
       }),
     ),
 
-  createReferral: (xrayId: string, referral: { specialist: string; reason: string; notes?: string }) =>
+  createReferral: (
+    xrayId: string,
+    referral: { specialist: string; specialistDentistId?: string; reason: string; notes?: string },
+  ) =>
     unwrap<void>(
       apiRequest(`/dentists/me/xrays/${xrayId}/referrals`, {
         method: "POST",
         token: token(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          to_dentist_id: referral.specialistDentistId,
           to_specialist_email: referral.specialist,
           note: [referral.reason, referral.notes].filter(Boolean).join("\n\n"),
         }),
@@ -591,8 +946,9 @@ export const mockApi = {
     ),
 
   getProfile: async (): Promise<DentistProfile> => {
-    const [me, dentists] = await Promise.all([
+    const [me, userProfile, dentists] = await Promise.all([
       unwrap<any>(apiRequest("/auth/me", { token: token() })),
+      unwrap<any>(apiRequest("/profile", { token: token() })),
       unwrap<any[]>(apiRequest("/dentists", { token: token() })).catch(() => []),
     ]);
     const profile = dentists.find((dentist) => Number(dentist.user_id) === Number(me.id)) || {};
@@ -604,6 +960,7 @@ export const mockApi = {
       specialty: profile.specialization || "",
       licenseNumber: profile.license_number || "",
       phone: me.phone || "",
+      profilePictureUrl: userProfile.profile_picture_url || null,
       clinicName: profile.clinic_name,
       bio: profile.bio,
       linkedinUrl: profile.linkedin_url || "",
@@ -648,4 +1005,34 @@ export const mockApi = {
         )
         .then(() => mockApi.getProfile());
     }),
+
+  uploadProfilePicture: (file: File) => {
+    const formData = new FormData();
+    formData.append("profile_picture", file);
+    return mockApi.getProfile().then((current) => {
+      const [firstName = "", ...lastParts] = current.name.trim().split(/\s+/);
+      formData.append("first_name", firstName);
+      formData.append("last_name", lastParts.join(" ") || firstName);
+      formData.append("email", current.email);
+      if (current.phone) {
+        formData.append("phone", current.phone);
+      }
+
+      return unwrap<any>(
+        apiRequest("/profile", {
+          method: "PUT",
+          token: token(),
+          body: formData,
+        }),
+      ).then(() => mockApi.getProfile());
+    });
+  },
+
+  deleteProfilePicture: () =>
+    unwrap<any>(
+      apiRequest("/profile/picture", {
+        method: "DELETE",
+        token: token(),
+      }),
+    ).then(() => mockApi.getProfile()),
 };

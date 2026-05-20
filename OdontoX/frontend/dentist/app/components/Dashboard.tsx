@@ -2,10 +2,21 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Calendar, Users, FileText, Clock } from 'lucide-react';
 import { mockApi, DashboardData } from '../services/mockApi';
+import { getStoredUser } from '../lib/auth';
+
+function formatDoctorName(name?: string | null) {
+  const trimmed = String(name || '').trim();
+  if (!trimmed) {
+    return 'Doctor';
+  }
+  return /^dr\.?\s*/i.test(trimmed) ? trimmed : `Dr. ${trimmed}`;
+}
 
 export function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showAllActivity, setShowAllActivity] = useState(false);
+  const doctorName = formatDoctorName(getStoredUser()?.full_name);
 
   useEffect(() => {
     mockApi.getDashboard().then((dashboardData) => {
@@ -22,9 +33,13 @@ export function Dashboard() {
     );
   }
 
+  const visibleRecentActivity = showAllActivity
+    ? data.recentActivity
+    : data.recentActivity.slice(0, 5);
+
   return (
     <div className="p-8">
-      <h1 className="font-['Inter:Bold',sans-serif] font-bold text-[32px] text-white mb-8">Welcome back, Dr. AlBarari</h1>
+      <h1 className="font-['Inter:Bold',sans-serif] font-bold text-[32px] text-white mb-8">Welcome back, {doctorName}</h1>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         <div className="bg-[rgba(217,217,217,0.32)] border border-white rounded-[18px] p-6">
@@ -85,14 +100,29 @@ export function Dashboard() {
         <div className="bg-[rgba(217,217,217,0.32)] border border-white rounded-[18px] p-6">
           <h2 className="font-['Inter:Bold',sans-serif] font-bold text-[24px] text-white mb-4">Recent Activity</h2>
           <div className="space-y-3">
-            {data.recentActivity.map((activity) => (
-              <div key={activity.id} className="bg-white/10 rounded-lg p-4">
-                <p className="text-white text-[14px]">{activity.message}</p>
-                <p className="text-white/50 text-[12px] mt-1">
-                  {new Date(activity.timestamp).toLocaleString()}
-                </p>
+            {data.recentActivity.length === 0 ? (
+              <div className="bg-white/10 rounded-lg p-4">
+                <p className="text-white/70 text-[14px]">No recent activity yet.</p>
               </div>
-            ))}
+            ) : (
+              visibleRecentActivity.map((activity) => (
+                <div key={activity.id} className="bg-white/10 rounded-lg p-4">
+                  <p className="text-white text-[14px]">{activity.message}</p>
+                  <p className="text-white/50 text-[12px] mt-1">
+                    {new Date(activity.timestamp).toLocaleString()}
+                  </p>
+                </div>
+              ))
+            )}
+            {data.recentActivity.length > 5 ? (
+              <button
+                type="button"
+                onClick={() => setShowAllActivity((current) => !current)}
+                className="block w-full text-center text-white hover:underline mt-4"
+              >
+                {showAllActivity ? 'Show Less' : 'View All'}
+              </button>
+            ) : null}
           </div>
         </div>
       </div>

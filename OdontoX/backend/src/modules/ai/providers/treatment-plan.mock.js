@@ -17,12 +17,28 @@
 const generateMockTreatmentPlan = ({ detections, patientAge }) => {
   const condition = detections?.[0]?.condition_name || "normal";
   const today = new Date().toISOString().split("T")[0];
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
-  return {
+  const isImpacted = /impacted/i.test(condition);
+  const conditionAr = isImpacted ? "سن مطمور" : condition === "normal" ? "لا توجد ملاحظات نشطة" : "ملاحظة تحتاج إلى تقييم";
+  const title = isImpacted
+    ? "Impacted tooth evaluation and treatment discussion"
+    : condition === "normal"
+      ? "Routine cleaning + checkup"
+      : "Dentist evaluation and conservative treatment discussion";
+  const steps = isImpacted
+    ? ["Clinical examination", "Imaging review and risk assessment", "Discussion of monitoring, referral, or surgical management"]
+    : condition === "normal"
+      ? ["Comprehensive clinical examination", "Scaling and polishing", "Oral hygiene review"]
+      : ["Clinical confirmation of the AI finding", "Treatment options discussion", "Conservative care if clinically appropriate"];
+  const followUpNotes = [
+    "Monitor pain, swelling, sensitivity, or changes in chewing comfort.",
+    "Seek dental care if symptoms worsen or swelling develops.",
+    "Additional imaging may be recommended if the dentist needs more detail.",
+  ];
+  const plan = {
     status: "success",
     ai_report: {
       detected_issue: condition,
-      procedures: ["Mock session 1", "Mock session 2"],
+      procedures: [title],
       medications: [],
     },
     clinical_report: {
@@ -32,10 +48,9 @@ const generateMockTreatmentPlan = ({ detections, patientAge }) => {
       findings: [],
     },
     daily_schedule: [
-      { date: today, tasks: ["Session 1: Mock session 1"] },
-      { date: tomorrow, tasks: ["Session 2: Mock session 2"] },
+      { date: today, tasks: [`Session 1: ${title}`] },
     ],
-    estimated_sessions: 2,
+    estimated_sessions: 1,
     treatment_phases: ["Maintenance"],
     session_plan: [
       {
@@ -44,32 +59,57 @@ const generateMockTreatmentPlan = ({ detections, patientAge }) => {
         target_condition: condition,
         target_severity: "n/a",
         target_count: detections?.length || 0,
-        title: "Mock session 1",
-        steps: ["Mock step A", "Mock step B"],
+        title,
+        steps,
         estimated_minutes: 30,
         suggested_date: today,
-        reasoning: "Mock plan — Python gateway is disabled or unavailable.",
-      },
-      {
-        session_number: 2,
-        phase: "Maintenance",
-        target_condition: condition,
-        target_severity: "n/a",
-        target_count: detections?.length || 0,
-        title: "Mock session 2",
-        steps: ["Mock step C"],
-        estimated_minutes: 30,
-        suggested_date: tomorrow,
-        reasoning: "Mock plan — Python gateway is disabled or unavailable.",
+        reasoning: "Mock plan — Python gateway is disabled or unavailable. A dentist must confirm any treatment decision.",
       },
     ],
     estimated_duration: "1 day (single visit)",
     priority_order: condition === "normal" ? [] : [`${condition} (n/a)`],
     follow_up_requirements: ["6-month review"],
+    follow_up_notes: followUpNotes,
     clinical_reasoning:
       "This is mock content returned because the Python AI gateway is " +
-      "disabled or unreachable. Treat the values as placeholders only.",
+      "disabled or unreachable. Treat the values as placeholders only and confirm with a dentist.",
+    disclaimer:
+      "This AI-generated treatment plan is supportive information only. A qualified dentist must confirm the findings and treatment decisions.",
   };
+  plan.translations = {
+    ar: {
+      ai_report: {
+        detected_issue: conditionAr,
+        procedures: [isImpacted ? "تقييم السن المطمور ومناقشة الخيارات" : "تقييم طبيب الأسنان ومناقشة علاج محافظ"],
+        medications: [],
+      },
+      daily_schedule: [{ date: today, tasks: [`الجلسة 1: ${isImpacted ? "تقييم السن المطمور ومناقشة الخيارات" : "تقييم طبيب الأسنان ومناقشة علاج محافظ"}`] }],
+      estimated_sessions: plan.estimated_sessions,
+      treatment_phases: ["متابعة"],
+      session_plan: plan.session_plan.map((session) => ({
+        ...session,
+        phase: "متابعة",
+        target_condition: conditionAr,
+        target_severity: "غير منطبق",
+        title: isImpacted ? "تقييم السن المطمور ومناقشة الخيارات" : "تقييم طبيب الأسنان ومناقشة علاج محافظ",
+        steps: isImpacted
+          ? ["فحص سريري", "مراجعة الأشعة وتقييم المخاطر", "مناقشة المراقبة أو الإحالة أو التدبير الجراحي"]
+          : ["تأكيد النتيجة سريريًا", "مناقشة الخيارات العلاجية", "رعاية محافظة إذا كانت مناسبة سريريًا"],
+        reasoning: "هذه خطة تجريبية لأن بوابة الذكاء الاصطناعي غير مفعلة أو غير متاحة. يجب أن يؤكد طبيب الأسنان أي قرار علاجي.",
+      })),
+      estimated_duration: "يوم واحد (زيارة واحدة)",
+      priority_order: condition === "normal" ? [] : [`${conditionAr} (غير منطبق)`],
+      follow_up_requirements: ["مراجعة بعد 6 أشهر"],
+      follow_up_notes: [
+        "راقب الألم أو التورم أو الحساسية أو تغيرات المضغ.",
+        "راجع طبيب الأسنان إذا ساءت الأعراض أو ظهر تورم.",
+        "قد يوصي الطبيب بتصوير إضافي إذا احتاج إلى تفاصيل أكثر.",
+      ],
+      clinical_reasoning: "هذه خطة تجريبية ويجب تأكيدها عند طبيب الأسنان.",
+      disclaimer: "هذه الخطة إرشادية وتدعم قرار طبيب الأسنان ولا تُعد تشخيصًا أو قرارًا علاجيًا نهائيًا.",
+    },
+  };
+  return plan;
 };
 
 module.exports = {

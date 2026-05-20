@@ -10,6 +10,16 @@ declare global {
             client_id: string;
             callback: (response: { credential?: string }) => void;
           }) => void;
+          renderButton: (
+            parent: HTMLElement,
+            options: {
+              theme?: "outline" | "filled_blue" | "filled_black";
+              size?: "large" | "medium" | "small";
+              text?: "signin_with" | "signup_with" | "continue_with" | "signin";
+              shape?: "rectangular" | "pill" | "circle" | "square";
+              width?: number;
+            },
+          ) => void;
           prompt: () => void;
         };
       };
@@ -34,6 +44,7 @@ const GOOGLE_SCRIPT_URL = "https://accounts.google.com/gsi/client";
 
 export function getGoogleClientId() {
   return (
+    window.__ODONTOX_CONFIG__?.VITE_GOOGLE_CLIENT_ID ||
     (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env
       ?.VITE_GOOGLE_CLIENT_ID || ""
   );
@@ -82,7 +93,21 @@ function authRedirectPath(user: StoredUser) {
   return "/home";
 }
 
-export async function signInWithGoogle() {
+async function authenticateGoogleCredential(credential: string) {
+  const response = await apiRequest<GoogleAuthResponse>("/auth/google", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id_token: credential }),
+  });
+
+  const data = "data" in response ? response.data : response;
+  setStoredToken(data.token);
+  setStoredUser(data.user);
+
+  return authRedirectPath(data.user);
+}
+
+async function ensureGoogleIdentity() {
   const clientId = getGoogleClientId();
   if (!clientId) {
     throw new ApiError(
@@ -96,6 +121,51 @@ export async function signInWithGoogle() {
   if (!window.google?.accounts?.id) {
     throw new Error("Google sign-in is unavailable in this browser.");
   }
+
+  return clientId;
+}
+
+export async function renderGoogleSignInButton({
+  container,
+  text,
+  onSuccess,
+  onError,
+}: {
+  container: HTMLElement;
+  text: "signin_with" | "signup_with";
+  onSuccess: (redirectPath: string) => void;
+  onError: (error: unknown) => void;
+}) {
+  try {
+    const clientId = await ensureGoogleIdentity();
+
+    container.innerHTML = "";
+    window.google!.accounts!.id!.initialize({
+      client_id: clientId,
+      callback: (response) => {
+        if (!response.credential) {
+          onError(new Error("Google did not return an ID token."));
+          return;
+        }
+
+        authenticateGoogleCredential(response.credential).then(onSuccess).catch(onError);
+      },
+    });
+
+    window.google!.accounts!.id!.renderButton(container, {
+      theme: "outline",
+      size: "large",
+      text,
+      shape: "pill",
+      width: 320,
+    });
+  } catch (error) {
+    onError(error);
+  }
+}
+
+export async function signInWithGoogle() {
+  const clientId = await ensureGoogleIdentity();
 
   const credential = await new Promise<string>((resolve, reject) => {
     window.google!.accounts!.id!.initialize({
@@ -113,15 +183,5 @@ export async function signInWithGoogle() {
     window.google!.accounts!.id!.prompt();
   });
 
-  const response = await apiRequest<GoogleAuthResponse>("/auth/google", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id_token: credential }),
-  });
-
-  const data = "data" in response ? response.data : response;
-  setStoredToken(data.token);
-  setStoredUser(data.user);
-
-  return authRedirectPath(data.user);
+  return authenticateGoogleCredential(credential);
 }

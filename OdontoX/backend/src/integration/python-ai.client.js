@@ -175,6 +175,47 @@ const chatRagStreamViaPython = async ({ query, chatHistory = [], xrayContext = n
   return response.body;
 };
 
+const doctorChatRagViaPython = async ({ query, chatHistory = [], analysisContext = null }) => {
+  const payload = {
+    query,
+    chat_history: chatHistory,
+    analysis_context: analysisContext,
+  };
+  const response = await fetchWithRetry(buildUrl("/ai/doctor-chat-rag"), {
+    method: "POST",
+    headers: buildHeaders(),
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`Python AI doctor RAG request failed (${response.status}): ${text}`);
+  }
+
+  const data = await response.json();
+  return data;
+};
+
+const customerCareChatViaPython = async ({ message, history = [], pageContext = null }) => {
+  const payload = {
+    message,
+    history,
+    page_context: pageContext,
+  };
+  const response = await fetchWithRetry(buildUrl("/ai/customer-care-chat"), {
+    method: "POST",
+    headers: buildHeaders(),
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`Python AI customer care request failed (${response.status}): ${text}`);
+  }
+
+  return response.json();
+};
+
 const schedulingChatViaPython = async ({ message, patientPhone = null, patientName = null, bookingGrantToken = null }) => {
   const payload = {
     message,
@@ -222,6 +263,8 @@ module.exports = {
   analyzeXrayViaPythonMultipart,
   chatRagViaPython,
   chatRagStreamViaPython,
+  doctorChatRagViaPython,
+  customerCareChatViaPython,
   schedulingChatViaPython,
   treatmentPlanViaPython,
 };

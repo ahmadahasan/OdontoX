@@ -56,6 +56,12 @@ const getPatientRoleId = async () => {
   return role.id;
 };
 
+const requirePatientRole = (roleName) => {
+  if (String(roleName || "").trim().toLowerCase() !== "patient") {
+    throw new ApiError(403, "Google sign-in is only available for patient accounts");
+  }
+};
+
 const formatAuthResponse = (user, roleName) => ({
   token: generateToken({
     user_id: user.id,
@@ -95,6 +101,8 @@ const authenticateWithGoogle = async (payload) => {
   }
 
   if (user) {
+    requirePatientRole(user.role?.name);
+
     if (!user.oauth_subject || user.oauth_subject !== sub || user.oauth_provider !== "google") {
       await user.update({
         oauth_provider: "google",

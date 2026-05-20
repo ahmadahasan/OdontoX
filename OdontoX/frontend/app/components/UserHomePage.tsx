@@ -12,6 +12,8 @@ import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest, toApiUrl } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
 import { getDailyDentalTip } from "../data/dentalTips";
+import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
+import { OdontoXBrand } from "./OdontoXBrand";
 
 type Profile = {
   first_name: string;
@@ -108,12 +110,7 @@ function toTimeSortKey(startTime?: string | null) {
 
 function LogoMark() {
   return (
-    <Link to="/home" className="flex items-center gap-2 px-4 py-5 text-[22px] font-extrabold text-white">
-      <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/45 bg-white/15 shadow-[0_0_10px_rgba(255,255,255,0.5)]">
-        <span className="h-5 w-5 rounded-full border-4 border-white/45 bg-white/15" />
-      </span>
-      <span>dontoX</span>
-    </Link>
+    <OdontoXBrand to="/home" className="px-4 py-5" logoClassName="size-9" textClassName="text-[22px]" />
   );
 }
 
@@ -164,7 +161,7 @@ export function UserHomePage() {
           ),
         );
       } catch (requestError) {
-        if (requestError instanceof ApiError && requestError.status === 401) {
+        if (requestError instanceof ApiError && (requestError.status === 401 || requestError.status === 403)) {
           clearStoredToken();
           setToken(null);
           navigate("/login-form");
@@ -340,14 +337,15 @@ export function UserHomePage() {
                 {profile?.full_name || "User"}
               </p>
             </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-5 flex w-full items-center justify-center gap-2 text-[13px] font-extrabold text-white transition hover:text-white/80"
-            >
-              Logout
-              <LogOut size={16} strokeWidth={2.2} />
-            </button>
+            <LogoutConfirmDialog onConfirm={handleLogout}>
+              <button
+                type="button"
+                className="mt-5 flex w-full items-center justify-center gap-2 text-[13px] font-extrabold text-white transition hover:text-white/80"
+              >
+                Logout
+                <LogOut size={16} strokeWidth={2.2} />
+              </button>
+            </LogoutConfirmDialog>
           </div>
         </aside>
 

@@ -81,6 +81,30 @@ const getDentistClinic = async (dentistId) => {
   };
 };
 
+const getDentistClinicForSearch = async (dentistId) => {
+  const [rows] = await sequelize.query(
+    `
+    SELECT d.clinic_id, c.name AS clinic_name, u.full_name AS dentist_name
+    FROM dentists d
+    JOIN users u ON u.id = d.user_id
+    LEFT JOIN clinics c ON c.id = d.clinic_id
+    WHERE d.user_id = :dentistId
+    LIMIT 1
+    `,
+    { replacements: { dentistId } }
+  );
+
+  if (rows.length === 0) {
+    throw new ApiError(404, "Dentist profile not found");
+  }
+
+  return {
+    clinic_id: rows[0].clinic_id ? Number(rows[0].clinic_id) : null,
+    clinic_name: rows[0].clinic_name || "your clinic",
+    dentist_name: rows[0].dentist_name || "Your dentist",
+  };
+};
+
 const assertOwnedSchedule = async ({ dentistId, scheduleId }) => {
   const [rows] = await sequelize.query(
     "SELECT id FROM schedules WHERE id = :scheduleId AND dentist_id = :dentistId LIMIT 1",
@@ -221,11 +245,20 @@ const listMyPatients = async ({ dentistId, query = {} }) => {
 };
 
 const searchPatientsForInvite = async ({ dentistId, query = {} }) => {
-  const clinic = await getDentistClinic(dentistId);
+  const clinic = await getDentistClinicForSearch(dentistId);
   const q = String(query.q || "").trim();
 
   if (q.length < 2) {
-    return [];
+    return { rows: [], meta: {} };
+  }
+
+  if (!clinic.clinic_id) {
+    return {
+      rows: [],
+      meta: {
+        search_unavailable_reason: "clinic_unassigned",
+      },
+    };
   }
 
   const [rows] = await sequelize.query(
@@ -251,6 +284,7 @@ const searchPatientsForInvite = async ({ dentistId, query = {} }) => {
     LEFT JOIN patients p ON p.user_id = u.id
     LEFT JOIN clinics c ON c.id = p.clinic_id
     WHERE u.is_active = 1
+      AND p.clinic_id = :clinicId
       AND (u.full_name LIKE :q OR u.email LIKE :q OR u.phone LIKE :q)
     ORDER BY
       CASE WHEN p.clinic_id = :clinicId THEN 0 ELSE 1 END,
@@ -265,16 +299,107 @@ const searchPatientsForInvite = async ({ dentistId, query = {} }) => {
     }
   );
 
-  return rows.map((row) => ({
-    user_id: Number(row.user_id),
-    full_name: row.full_name,
-    email: row.email,
-    phone: row.phone,
-    clinic_id: row.clinic_id ? Number(row.clinic_id) : null,
-    clinic_name: row.clinic_name || null,
-    is_in_my_clinic: Number(row.clinic_id) === clinic.clinic_id,
-    has_pending_invite: Boolean(row.has_pending_invite),
-  }));
+  return {
+    rows: rows.map((row) => ({
+      user_id: Number(row.user_id),
+      full_name: row.full_name,
+      email: row.email,
+      phone: row.phone,
+      clinic_id: row.clinic_id ? Number(row.clinic_id) : null,
+      clinic_name: row.clinic_name || null,
+      is_in_my_clinic: Number(row.clinic_id) === clinic.clinic_id,
+      has_pending_invite: Boolean(row.has_pending_invite),
+    })),
+    meta: {},
+  };
+};
+
+const listSameClinicSpecialists = async ({ dentistId, query = {} }) => {
+  const clinic = await getDentistClinicForSearch(dentistId);
+  const q = String(query.q || "").trim();
+
+  if (!clinic.clinic_id) {
+    return {
+      rows: [],
+      meta: {
+        search_unavailable_reason: "clinic_unassigned",
+      },
+    };
+  }
+
+  const replacements = {
+    dentistId,
+    clinicId: clinic.clinic_id,
+    q: `%${q}%`,
+  };
+  const searchFilter = q
+    ? "AND (u.full_name LIKE :q OR u.email LIKE :q OR d.specialization LIKE :q)"
+    : "";
+
+  const [rows] = await sequelize.query(
+    `
+    SELECT
+      d.user_id AS dentist_id,
+      u.full_name,
+      u.email,
+      d.specialization
+    FROM dentists d
+    JOIN users u ON u.id = d.user_id
+    WHERE d.clinic_id = :clinicId
+      AND d.user_id <> :dentistId
+      AND u.is_active = 1
+      ${searchFilter}
+    ORDER BY u.full_name ASC, d.user_id ASC
+    LIMIT 50
+    `,
+    { replacements }
+  );
+
+  return {
+    rows: rows.map((row) => ({
+      dentist_id: Number(row.dentist_id),
+      full_name: row.full_name,
+      specialization: row.specialization || null,
+      email: row.email || null,
+    })),
+    meta: {},
+  };
+};
+
+const resolveSameClinicSpecialistEmail = async ({ dentistId, specialistDentistId, specialistEmail }) => {
+  const clinic = await getDentistClinic(dentistId);
+  const filters = ["d.user_id <> :dentistId", "d.clinic_id = :clinicId", "u.is_active = 1"];
+  const replacements = {
+    dentistId,
+    clinicId: clinic.clinic_id,
+  };
+
+  if (specialistDentistId) {
+    filters.push("d.user_id = :specialistDentistId");
+    replacements.specialistDentistId = specialistDentistId;
+  } else if (specialistEmail) {
+    filters.push("u.email = :specialistEmail");
+    replacements.specialistEmail = specialistEmail;
+  } else {
+    throw new ApiError(400, "Specialist is required");
+  }
+
+  const [rows] = await sequelize.query(
+    `
+    SELECT u.email
+    FROM dentists d
+    JOIN users u ON u.id = d.user_id
+    WHERE ${filters.join(" AND ")}
+    LIMIT 1
+    `,
+    { replacements }
+  );
+
+  if (rows.length === 0 || !rows[0].email) {
+    throw new ApiError(404, "Specialist not found in your clinic");
+  }
+
+  return rows[0].email;
 };
 
 const invitePatientToClinic = async ({ dentistId, patientId }) => {
@@ -556,12 +681,124 @@ const listMyAppointments = async ({ dentistId, query = {} }) => {
   }));
 };
 
+const listRecentDashboardActivity = async (dentistId) => {
+  const [rows] = await sequelize.query(
+    `
+    SELECT id, type, action, message, created_at
+    FROM (
+      SELECT
+        CONCAT('appointment-', a.id) AS id,
+        'appointment' AS type,
+        CONCAT(
+          'Appointment ',
+          COALESCE(a.status, 'updated'),
+          ' with ',
+          COALESCE(patient.full_name, 'Patient')
+        ) AS action,
+        CONCAT(
+          'Appointment ',
+          COALESCE(a.status, 'updated'),
+          ' with ',
+          COALESCE(patient.full_name, 'Patient')
+        ) AS message,
+        COALESCE(a.created_at, ts.created_at) AS created_at
+      FROM appointments a
+      LEFT JOIN time_slots ts ON ts.id = a.slot_id
+      LEFT JOIN users patient ON patient.id = a.patient_id
+      WHERE a.dentist_id = :dentistId
+        AND COALESCE(a.created_at, ts.created_at) IS NOT NULL
+
+      UNION ALL
+
+      SELECT
+        CONCAT('message-', m.id) AS id,
+        'message' AS type,
+        CONCAT('New patient message from ', COALESCE(patient.full_name, 'Patient')) AS action,
+        CONCAT('New patient message from ', COALESCE(patient.full_name, 'Patient')) AS message,
+        m.created_at
+      FROM messages m
+      JOIN chat_sessions cs ON cs.id = m.session_id
+      LEFT JOIN users patient ON patient.id = cs.patient_id
+      WHERE cs.type = 'patient_dentist'
+        AND cs.dentist_id = :dentistId
+        AND m.sender_id <> :dentistId
+        AND m.created_at IS NOT NULL
+
+      UNION ALL
+
+      SELECT
+        CONCAT('xray-', x.id) AS id,
+        'xray' AS type,
+        CONCAT('X-ray uploaded for ', COALESCE(patient.full_name, 'Patient')) AS action,
+        CONCAT('X-ray uploaded for ', COALESCE(patient.full_name, 'Patient')) AS message,
+        x.created_at
+      FROM xrays x
+      JOIN users patient ON patient.id = x.patient_id
+      WHERE x.created_at IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM patients p
+          LEFT JOIN dentists d ON d.user_id = :dentistId
+          WHERE p.user_id = x.patient_id
+            AND (
+              (d.clinic_id IS NOT NULL AND p.clinic_id = d.clinic_id)
+              OR EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.user_id AND a.dentist_id = :dentistId)
+              OR EXISTS (SELECT 1 FROM chat_sessions cs WHERE cs.patient_id = p.user_id AND cs.dentist_id = :dentistId)
+              OR EXISTS (SELECT 1 FROM treatment_plans tp WHERE tp.patient_id = p.user_id AND tp.dentist_id = :dentistId)
+            )
+        )
+
+      UNION ALL
+
+      SELECT
+        CONCAT('ai-run-', ar.id) AS id,
+        'report' AS type,
+        CONCAT('AI analysis ', COALESCE(ar.status, 'updated'), ' for ', COALESCE(patient.full_name, 'Patient')) AS action,
+        CONCAT('AI analysis ', COALESCE(ar.status, 'updated'), ' for ', COALESCE(patient.full_name, 'Patient')) AS message,
+        ar.created_at
+      FROM ai_runs ar
+      JOIN xrays x ON x.id = ar.xray_id
+      JOIN users patient ON patient.id = x.patient_id
+      WHERE ar.created_at IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM patients p
+          LEFT JOIN dentists d ON d.user_id = :dentistId
+          WHERE p.user_id = x.patient_id
+            AND (
+              (d.clinic_id IS NOT NULL AND p.clinic_id = d.clinic_id)
+              OR EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.user_id AND a.dentist_id = :dentistId)
+              OR EXISTS (SELECT 1 FROM chat_sessions cs WHERE cs.patient_id = p.user_id AND cs.dentist_id = :dentistId)
+              OR EXISTS (SELECT 1 FROM treatment_plans tp WHERE tp.patient_id = p.user_id AND tp.dentist_id = :dentistId)
+            )
+        )
+
+      UNION ALL
+
+      SELECT
+        CONCAT('treatment-plan-', tp.id) AS id,
+        'treatment_plan' AS type,
+        CONCAT('Treatment plan created for ', COALESCE(patient.full_name, 'Patient')) AS action,
+        CONCAT('Treatment plan created for ', COALESCE(patient.full_name, 'Patient')) AS message,
+        tp.created_at
+      FROM treatment_plans tp
+      LEFT JOIN users patient ON patient.id = tp.patient_id
+      WHERE tp.dentist_id = :dentistId
+        AND tp.created_at IS NOT NULL
+    ) activity
+    ORDER BY created_at DESC, id DESC
+    LIMIT 10
+    `,
+    { replacements: { dentistId } }
+  );
+
+  return rows;
+};
+
 const getDashboard = async ({ dentistId, query = {} }) => {
   const today = new Date().toISOString().slice(0, 10);
   const dateFrom = query.date_from || today;
   const dateTo = query.date_to || today;
 
-  const [[appointmentCounts], [reviewCounts], [messageCounts], [recentActivity], activePatients] =
+  const [[appointmentCounts], [reviewCounts], [messageCounts], recentActivity, activePatients] =
     await Promise.all([
       sequelize.query(
         `
@@ -576,20 +813,10 @@ const getDashboard = async ({ dentistId, query = {} }) => {
       sequelize.query(
         `
         SELECT COUNT(*) AS count
-        FROM xrays x
-        WHERE EXISTS (
-          SELECT 1 FROM patients p
-          LEFT JOIN dentists d ON d.user_id = :dentistId
-          WHERE p.user_id = x.patient_id
-            AND (
-              (d.clinic_id IS NOT NULL AND p.clinic_id = d.clinic_id)
-              OR EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.user_id AND a.dentist_id = :dentistId)
-            )
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM dentist_reviews dr
-          WHERE dr.xray_id = x.id AND dr.dentist_id = :dentistId AND dr.status IN ('reviewed', 'rejected')
-        )
+        FROM dentist_reviews dr
+        JOIN xrays x ON x.id = dr.xray_id
+        WHERE dr.dentist_id = :dentistId
+          AND dr.status = 'pending'
         `,
         { replacements: { dentistId } }
       ),
@@ -603,16 +830,7 @@ const getDashboard = async ({ dentistId, query = {} }) => {
         `,
         { replacements: { dentistId } }
       ),
-      sequelize.query(
-        `
-        SELECT id, user_id, action, created_at
-        FROM activity_logs
-        WHERE user_id = :dentistId
-        ORDER BY created_at DESC, id DESC
-        LIMIT 10
-        `,
-        { replacements: { dentistId } }
-      ),
+      listRecentDashboardActivity(dentistId),
       countMyPatients(dentistId),
     ]);
 
@@ -677,7 +895,7 @@ const listReviewQueue = async ({ dentistId, query = {} }) => {
     replacements.patientId = query.patient_id;
   }
   if (query.status) {
-    filters.push("COALESCE(dr.status, 'pending') = :status");
+    filters.push("dr.status = :status");
     replacements.status = query.status;
   }
   if (query.date_from) {
@@ -707,8 +925,15 @@ const listReviewQueue = async ({ dentistId, query = {} }) => {
       ar.status AS ai_status,
       ar.created_at AS ai_created_at,
       dr.id AS review_id,
-      COALESCE(dr.status, 'pending') AS review_status,
-      dr.notes AS review_notes
+      dr.status AS review_status,
+      dr.notes AS review_notes,
+      (
+        SELECT r.id
+        FROM reports r
+        WHERE r.xray_id = x.id
+        ORDER BY r.id DESC
+        LIMIT 1
+      ) AS report_id
     FROM xrays x
     JOIN users patient ON patient.id = x.patient_id
     LEFT JOIN ai_runs ar ON ar.id = (
@@ -717,17 +942,25 @@ const listReviewQueue = async ({ dentistId, query = {} }) => {
       ORDER BY ar2.created_at DESC, ar2.id DESC
       LIMIT 1
     )
-    LEFT JOIN dentist_reviews dr
-      ON dr.xray_id = x.id AND dr.dentist_id = :dentistId
-    WHERE EXISTS (
-      SELECT 1 FROM patients p
-      LEFT JOIN dentists d ON d.user_id = :dentistId
-      WHERE p.user_id = x.patient_id
-        AND (
-          (d.clinic_id IS NOT NULL AND p.clinic_id = d.clinic_id)
-          OR EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = p.user_id AND a.dentist_id = :dentistId)
-          OR EXISTS (SELECT 1 FROM chat_sessions cs WHERE cs.patient_id = p.user_id AND cs.dentist_id = :dentistId)
-        )
+    JOIN dentist_reviews dr
+      ON dr.id = (
+        SELECT dr2.id
+        FROM dentist_reviews dr2
+        WHERE dr2.xray_id = x.id AND dr2.dentist_id = :dentistId
+        ORDER BY dr2.id DESC
+        LIMIT 1
+      )
+    WHERE (
+      EXISTS (
+        SELECT 1
+        FROM patients p
+        JOIN dentists d ON d.user_id = :dentistId
+        WHERE p.user_id = x.patient_id
+          AND d.clinic_id IS NOT NULL
+          AND p.clinic_id = d.clinic_id
+      )
+      OR EXISTS (SELECT 1 FROM appointments a WHERE a.patient_id = x.patient_id AND a.dentist_id = :dentistId)
+      OR EXISTS (SELECT 1 FROM chat_sessions cs WHERE cs.patient_id = x.patient_id AND cs.dentist_id = :dentistId)
     )
     ${where}
     ORDER BY x.created_at DESC, x.id DESC
@@ -950,10 +1183,17 @@ const createMyReferral = async ({ dentistId, xrayId, payload }) => {
     throw new ApiError(404, "X-ray not found");
   }
   await assertCanAccessPatient({ dentistId, patientId: xray.patient_id });
+
+  const selectedSpecialistEmail = await resolveSameClinicSpecialistEmail({
+    dentistId,
+    specialistDentistId: payload.to_dentist_id,
+    specialistEmail: payload.to_specialist_email,
+  });
+
   return createReferral({
     xray_id: xrayId,
     from_dentist_id: dentistId,
-    to_specialist_email: payload.to_specialist_email,
+    to_specialist_email: selectedSpecialistEmail || payload.to_specialist_email,
     note: payload.note,
   });
 };
@@ -963,6 +1203,7 @@ module.exports = {
   getDashboard,
   listMyPatients,
   searchPatientsForInvite,
+  listSameClinicSpecialists,
   invitePatientToClinic,
   getMyPatient,
   listMyConversations,

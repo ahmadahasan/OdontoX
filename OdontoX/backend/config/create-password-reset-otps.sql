@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS password_reset_otps (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  role VARCHAR(20) NOT NULL,
+  delivery_channel VARCHAR(20) NOT NULL DEFAULT 'email',
+  delivery_address VARCHAR(190) NOT NULL,
+  code_hash CHAR(64) NOT NULL,
+  reset_token_hash CHAR(64) NULL,
+  expires_at DATETIME NOT NULL,
+  verified_at DATETIME NULL,
+  consumed_at DATETIME NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  max_attempts INT NOT NULL DEFAULT 5,
+  last_sent_at DATETIME NOT NULL,
+  created_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_password_reset_user_role_consumed (user_id, role, consumed_at),
+  INDEX idx_password_reset_expires_at (expires_at),
+  CONSTRAINT fk_password_reset_user FOREIGN KEY (user_id) REFERENCES users(id)
+);

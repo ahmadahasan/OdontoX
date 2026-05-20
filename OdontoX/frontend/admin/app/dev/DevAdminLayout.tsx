@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import {
   Building2,
   CalendarClock,
+  Stethoscope,
+  MessageSquareText,
   LayoutDashboard,
   LogOut,
   Users,
@@ -16,7 +18,7 @@ import {
   getStoredUser,
   setStoredUser,
 } from "../lib/auth";
-import { apiRequest } from "../../../app/lib/api";
+import { ApiError, apiRequest } from "../../../app/lib/api";
 import { adminApi } from "../services/adminApi";
 
 type SidebarItem = { to: string; label: string; icon: React.ReactNode };
@@ -25,6 +27,9 @@ const items: SidebarItem[] = [
   { to: "/admin/users", label: "Users", icon: <Users size={16} /> },
   { to: "/admin/clinics", label: "Clinics", icon: <Building2 size={16} /> },
   { to: "/admin/schedules", label: "Schedules", icon: <CalendarClock size={16} /> },
+  { to: "/admin/doctor-control", label: "Doctor Control", icon: <Stethoscope size={16} /> },
+  { to: "/admin/customer-care-feedback", label: "Users Feedback", icon: <MessageSquareText size={16} /> },
+  { to: "/admin/doctor-ai-feedback", label: "AI Feedback", icon: <MessageSquareText size={16} /> },
 ];
 
 function PhoneSetupBanner({
@@ -101,28 +106,54 @@ export function DevAdminLayout() {
     phone: string | null;
     role: string;
   } | null>(null);
-
-  // Auth-guard before doing any work.
-  if (!token || storedUser?.role !== "admin") {
-    return <Navigate to="/admin/login" replace />;
-  }
+  const [authChecked, setAuthChecked] = useState(false);
 
   // Hydrate the real profile from the API once. We need .phone to decide
   // whether to show the phone-setup banner. apiRequest envelope: {data: {...}}.
   useEffect(() => {
+    if (!token || storedUser?.role !== "admin") {
+      clearStoredToken();
+      setAuthChecked(true);
+      return;
+    }
+
     let cancelled = false;
     (async () => {
       try {
         const res = await apiRequest<{ data: typeof me }>("/profile", { token });
-        if (!cancelled && (res as any).data) setMe((res as any).data);
-      } catch (_err) {
-        /* ignore — banner stays hidden if /profile fails */
+        const profile = (res as any).data;
+        if (!cancelled) {
+          if (profile?.role !== "admin") {
+            clearStoredToken();
+            navigate("/admin/login", { replace: true });
+            return;
+          }
+          setMe(profile);
+          setAuthChecked(true);
+        }
+      } catch (requestError) {
+        if (!cancelled) {
+          if (requestError instanceof ApiError && (requestError.status === 401 || requestError.status === 403)) {
+            clearStoredToken();
+            navigate("/admin/login", { replace: true });
+            return;
+          }
+          setAuthChecked(true);
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [navigate, storedUser?.role, token]);
+
+  if (!authChecked) {
+    return <div className="min-h-screen bg-slate-50" />;
+  }
+
+  if (!token || storedUser?.role !== "admin") {
+    return <Navigate to="/admin/login" replace />;
+  }
 
   const isActive = (to: string) =>
     to === "/admin"

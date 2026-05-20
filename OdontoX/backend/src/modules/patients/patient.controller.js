@@ -14,6 +14,8 @@ const {
   listMyClinicMessages,
   sendMyClinicMessageToSession,
   sendMyClinicMessage,
+  requestXrayReview,
+  getMyXrayReviewRequest,
   listMyMedicationSchedules,
   createMyMedicationSchedule,
   deleteMyMedicationSchedule,
@@ -133,6 +135,37 @@ const deleteMyMedicationScheduleHandler = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, message: "Medication schedule deleted successfully", data });
 });
 
+const requestXrayReviewHandler = asyncHandler(async (req, res) => {
+  const data = await requestXrayReview({
+    userId: req.user.id,
+    xrayId: req.params.xrayId,
+    dentistId: req.body.dentist_id,
+    note: req.body.note,
+  });
+
+  const alreadyRequested = data.state === "already_requested";
+  res.status(alreadyRequested ? 200 : 201).json({
+    success: true,
+    message: alreadyRequested
+      ? "Doctor review was already requested"
+      : "Doctor review requested successfully",
+    data,
+  });
+});
+
+const getMyXrayReviewRequestHandler = asyncHandler(async (req, res) => {
+  const data = await getMyXrayReviewRequest({
+    userId: req.user.id,
+    xrayId: req.params.xrayId,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Doctor review request fetched successfully",
+    data,
+  });
+});
+
 module.exports = {
   getPatients,
   getPatient,
@@ -147,6 +180,8 @@ module.exports = {
   getMyClinicMessagesHandler,
   sendMyClinicConversationMessageHandler,
   sendMyClinicMessageHandler,
+  requestXrayReviewHandler,
+  getMyXrayReviewRequestHandler,
   getMyMedicationSchedulesHandler,
   createMyMedicationScheduleHandler,
   deleteMyMedicationScheduleHandler,

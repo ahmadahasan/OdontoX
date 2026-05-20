@@ -215,6 +215,39 @@ _SPECIALTY_ALIASES_NORMALIZED: dict[str, list[str]] = {
 }
 
 
+# Clinic matching needs a slightly different candidate set than doctor names:
+# users often include generic words ("عيادة", "clinic") and Arabic-script
+# brand transliterations for Latin stored names ("نوفا" -> "Nova").
+_CLINIC_ARABIC_STOPWORDS = {
+    "عياده",
+    "العياده",
+    "مركز",
+    "المركز",
+    "مستوصف",
+    "المستوصف",
+    "فرع",
+    "الفرع",
+    "عند",
+    "في",
+}
+_CLINIC_LATIN_STOPWORDS = {
+    "clinic",
+    "clinics",
+    "center",
+    "centre",
+    "branch",
+    "at",
+    "the",
+}
+_CLINIC_TOKEN_ALIASES: dict[str, list[str]] = {
+    "نوفا": ["nova"],
+    "نوفه": ["nova"],
+}
+_CLINIC_TOKEN_ALIASES_NORMALIZED: dict[str, list[str]] = {
+    _normalize_arabic(k): v for k, v in _CLINIC_TOKEN_ALIASES.items()
+}
+
+
 def _specialty_candidates(query: str) -> list[str]:
     """Return Latin specialty tokens implied by an Arabic specialty query.
 
@@ -279,6 +312,63 @@ def _candidate_search_terms(query: str) -> list[str]:
         full_translit = _transliterate_arabic(cleaned)
         if full_translit and full_translit not in candidates:
             candidates.append(full_translit)
+
+    return candidates
+
+
+def _clinic_candidate_search_terms(query: str) -> list[str]:
+    """Expand a clinic query into deterministic, privacy-safe name candidates.
+
+    This keeps clinic matching scoped to real clinic names while tolerating
+    partial names, generic clinic words, and common Arabic transliterations of
+    Latin brand names. It intentionally does not guess from unrelated words.
+    """
+    cleaned = (query or "").strip()
+    if not cleaned:
+        return []
+
+    candidates: list[str] = []
+
+    def add(term: str) -> None:
+        normalized = " ".join((term or "").strip().split())
+        if normalized and normalized not in candidates:
+            candidates.append(normalized)
+
+    add(cleaned)
+
+    raw_tokens = cleaned.split()
+    filtered_tokens: list[str] = []
+    latin_alias_tokens: list[list[str]] = []
+    for token in raw_tokens:
+        token_clean = token.strip("،,.;:!?()[]{}\"'")
+        if not token_clean:
+            continue
+        normalized_ar = _normalize_arabic(token_clean)
+        normalized_latin = token_clean.lower()
+
+        if normalized_ar in _CLINIC_ARABIC_STOPWORDS:
+            continue
+        if normalized_latin in _CLINIC_LATIN_STOPWORDS:
+            continue
+
+        filtered_tokens.append(token_clean)
+        aliases = _CLINIC_TOKEN_ALIASES_NORMALIZED.get(normalized_ar)
+        if aliases:
+            latin_alias_tokens.append(aliases)
+        elif _is_arabic(token_clean):
+            translit = _transliterate_arabic(token_clean)
+            latin_alias_tokens.append([translit] if translit else [])
+        else:
+            latin_alias_tokens.append([token_clean])
+
+    if filtered_tokens and filtered_tokens != raw_tokens:
+        add(" ".join(filtered_tokens))
+
+    for combo in list(product(*latin_alias_tokens))[:8] if latin_alias_tokens else []:
+        add(" ".join(c for c in combo if c))
+
+    for term in _candidate_search_terms(" ".join(filtered_tokens)):
+        add(term)
 
     return candidates
 
@@ -467,7 +557,7 @@ def list_clinics_mysql(search: str | None = None) -> list[dict]:
         # Try every candidate; deduplicate by id; preserve insertion order.
         seen_ids: set[int] = set()
         results: list[dict] = []
-        for cand in _candidate_search_terms(search):
+        for cand in _clinic_candidate_search_terms(search):
             rows = session.execute(text("""
                 SELECT id, name FROM clinics
                 WHERE LOWER(name) LIKE LOWER(:pattern)
@@ -488,7 +578,7 @@ def resolve_clinic_by_name_mysql(clinic_name: str) -> dict | None:
     if not cleaned:
         return None
 
-    candidates = _candidate_search_terms(cleaned)
+    candidates = _clinic_candidate_search_terms(cleaned)
 
     sql_exact = """
         SELECT id, name FROM clinics

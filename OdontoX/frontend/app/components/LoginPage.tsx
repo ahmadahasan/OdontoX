@@ -1,8 +1,9 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest } from "../lib/api";
 import { getStoredToken, getStoredUser, setStoredToken, setStoredUser } from "../lib/auth";
-import { getGoogleClientId, signInWithGoogle } from "../lib/googleAuth";
+import { getGoogleClientId, renderGoogleSignInButton } from "../lib/googleAuth";
+import { OdontoXBrand } from "./OdontoXBrand";
 import { PublicSupportWidget } from "./PublicSupportWidget";
 
 type RegisterResponse = {
@@ -22,16 +23,14 @@ type RegisterResponse = {
 function Navbar() {
   return (
     <div className="mx-auto flex w-full max-w-[1240px] items-center justify-between border-b border-white/30 pb-4">
-      <Link to="/" className="text-[32px] font-bold text-white">
-        dontoX
-      </Link>
+      <OdontoXBrand to="/" />
       <div className="hidden gap-10 text-[18px] text-white/55 md:flex">
-        <Link to="/" className="hover:text-white">
+        <a href="/#model" className="hover:text-white">
           Our AI Model
-        </Link>
-        <Link to="/" className="hover:text-white">
+        </a>
+        <a href="/#features" className="hover:text-white">
           Features
-        </Link>
+        </a>
         <Link to="/login-form" className="hover:text-white">
           Login
         </Link>
@@ -56,6 +55,7 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
   const googleConfigured = Boolean(getGoogleClientId());
 
   useEffect(() => {
@@ -88,6 +88,29 @@ export function LoginPage() {
     [form],
   );
 
+  useEffect(() => {
+    if (!googleConfigured || !googleButtonRef.current) {
+      return;
+    }
+
+    void renderGoogleSignInButton({
+      container: googleButtonRef.current,
+      text: "signup_with",
+      onSuccess: (redirectPath) => {
+        setGoogleSubmitting(false);
+        navigate(redirectPath);
+      },
+      onError: (googleError) => {
+        setGoogleSubmitting(false);
+        setError(
+          googleError instanceof Error
+            ? googleError.message
+            : "Unable to sign in with Google right now.",
+        );
+      },
+    });
+  }, [googleConfigured, navigate]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -111,23 +134,6 @@ export function LoginPage() {
       );
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  async function handleGoogleSignIn() {
-    setError("");
-    setGoogleSubmitting(true);
-
-    try {
-      navigate(await signInWithGoogle());
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Unable to sign in with Google right now.",
-      );
-    } finally {
-      setGoogleSubmitting(false);
     }
   }
 
@@ -240,23 +246,25 @@ export function LoginPage() {
             </button>
 
             <div className="mt-10 border-t border-white/20 pt-8 text-center">
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                disabled={googleSubmitting || !googleConfigured}
-                className="rounded-full bg-white px-8 py-3 text-sm font-medium text-black"
-              >
-                {googleConfigured
-                  ? googleSubmitting
-                    ? "Opening Google..."
-                    : "Sign up with Google"
-                  : "Google setup needed"}
-              </button>
-              {!googleConfigured ? (
+              {googleConfigured ? (
+                <>
+                  <div
+                    ref={googleButtonRef}
+                    className="flex justify-center"
+                    onClick={() => {
+                      setError("");
+                      setGoogleSubmitting(true);
+                    }}
+                  />
+                  {googleSubmitting ? (
+                    <p className="mt-3 text-xs text-white/60">Waiting for Google...</p>
+                  ) : null}
+                </>
+              ) : (
                 <p className="mt-3 text-xs text-white/60">
                   Add your Google OAuth client ID to enable this button.
                 </p>
-              ) : null}
+              )}
             </div>
 
             <p className="mt-5 text-center text-sm text-white">

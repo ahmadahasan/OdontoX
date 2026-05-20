@@ -49,6 +49,45 @@ const getReviewById = async ({ reviewId, user }) => {
 };
 
 const createReview = async ({ xray_id, dentist_id, notes, status = "pending" }) => {
+  const [existingRows] = await sequelize.query(
+    `
+    SELECT id
+    FROM dentist_reviews
+    WHERE xray_id = :xrayId AND dentist_id = :dentistId
+    ORDER BY id DESC
+    LIMIT 1
+    `,
+    {
+      replacements: {
+        xrayId: xray_id,
+        dentistId: dentist_id,
+      },
+    }
+  );
+
+  if (existingRows.length > 0) {
+    const reviewId = existingRows[0].id;
+    await sequelize.query(
+      `
+      UPDATE dentist_reviews
+      SET notes = :notes, status = :status
+      WHERE id = :reviewId
+      `,
+      {
+        replacements: {
+          reviewId,
+          notes: notes || null,
+          status,
+        },
+      }
+    );
+
+    return getReviewById({
+      reviewId,
+      user: { id: dentist_id, role: "dentist" },
+    });
+  }
+
   const [result] = await sequelize.query(
     `
     INSERT INTO dentist_reviews (

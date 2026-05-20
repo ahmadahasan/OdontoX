@@ -298,7 +298,10 @@ npm run smoke
 | Test | How | Expected |
 |------|-----|----------|
 | Auth | POST /api/auth/register with test user | 201 Created |
-| Login | POST /api/auth/login | JWT token returned |
+| Patient login | POST /api/auth/patient/login | JWT token returned |
+| Dentist login | POST /api/auth/dentist/login | JWT token returned |
+| Admin login | POST /api/auth/admin/login | JWT token returned |
+| Legacy login | POST /api/auth/login | Deprecated; rejects portal login |
 | Chat | POST /api/chats (with JWT) | Chat created |
 | RAG | POST /api/ai/chat (dental question) | AI response |
 | X-ray | POST /api/xrays/analyze (with image) | Detection results |

@@ -61,6 +61,7 @@ const getXrayFile = asyncHandler(async (req, res) => {
   const { xray, absolutePath } = await getXrayFilePath({
     xrayId: req.params.id,
     userId: req.user.id,
+    user: req.user,
   });
 
   res.sendFile(absolutePath, {

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { LockKeyhole, Mail, Stethoscope } from 'lucide-react';
 import { ApiError, apiRequest } from '../../../app/lib/api';
 import { getStoredToken, getStoredUser, setStoredToken, setStoredUser } from '../lib/auth';
@@ -40,7 +40,7 @@ export function DentistLoginPage() {
     setSubmitting(true);
 
     try {
-      const response = await apiRequest<LoginResponse>('/auth/login', {
+      const response = await apiRequest<LoginResponse>('/auth/dentist/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -77,10 +77,12 @@ export function DentistLoginPage() {
   return (
     <div className="min-h-screen bg-black px-6 py-8 text-white">
       <div className="mx-auto flex w-full max-w-[1180px] items-center gap-3 border-b border-white/30 pb-5">
-        <img alt="DontoX Logo" className="h-[52px] w-[53px] object-contain" src={imgLogo} />
-        <div className="font-['Inter:Bold',sans-serif] text-[34px] font-bold tracking-[-0.68px]">
-          dontoX
-        </div>
+        <Link to="/" className="flex items-center gap-3">
+          <img alt="DontoX Logo" className="h-[52px] w-[53px] object-contain" src={imgLogo} />
+          <div className="font-['Inter:Bold',sans-serif] text-[34px] font-bold tracking-[-0.68px]">
+            dontoX
+          </div>
+        </Link>
       </div>
 
       <main className="mx-auto flex min-h-[calc(100vh-120px)] max-w-[1180px] items-center justify-center">
@@ -128,6 +130,12 @@ export function DentistLoginPage() {
                 />
               </div>
             </label>
+          </div>
+
+          <div className="mt-4 text-right text-[13px]">
+            <Link to="/dentist/forgot-password" className="text-white/55 hover:text-white">
+              Forgot Password?
+            </Link>
           </div>
 
           {error ? (

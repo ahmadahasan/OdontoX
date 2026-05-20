@@ -18,6 +18,8 @@ const buildAuthPayload = (user) => ({
   role: user.role?.name,
 });
 
+const normalizeRole = (role) => String(role || "").trim().toLowerCase();
+
 const getRoleByName = async (role, transaction) => {
   const roleRecord = await Role.findOne({
     where: { name: role },
@@ -181,7 +183,7 @@ const registerDoctor = async ({
   });
 };
 
-const loginUser = async ({ email, password }) => {
+const loginUser = async ({ email, password }, { expectedRole } = {}) => {
   if (!email || !password) {
     throw new ApiError(400, "Email and password are required");
   }
@@ -202,6 +204,10 @@ const loginUser = async ({ email, password }) => {
   const isMatch = await comparePassword(password, user.password_hash);
   if (!isMatch) {
     throw new ApiError(401, "Invalid email or password");
+  }
+
+  if (expectedRole && normalizeRole(user.role?.name) !== normalizeRole(expectedRole)) {
+    throw new ApiError(403, `This login is only for ${expectedRole} accounts`);
   }
 
   const token = generateToken({

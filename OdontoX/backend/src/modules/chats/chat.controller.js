@@ -5,8 +5,10 @@ const {
   createChatSession,
   getUserChats,
   archiveChatSession,
+  pinChatSession,
   createMessage,
   getChatMessages,
+  generateXrayRecommendationsForChat,
   analyzeXray,
   createAgentMessage,
 } = require("./chat.service");
@@ -53,6 +55,21 @@ const archiveChat = asyncHandler(async (req, res) => {
   });
 });
 
+const pinChat = asyncHandler(async (req, res) => {
+  const { chatId } = req.params;
+  const data = await pinChatSession({
+    chatId,
+    userId: req.user.id,
+    isPinned: req.body.is_pinned ?? req.body.isPinned,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Chat pin state updated successfully",
+    data,
+  });
+});
+
 const createMessageHandler = asyncHandler(async (req, res) => {
   const { chatId } = req.params;
   const { content } = req.body;
@@ -85,6 +102,28 @@ const getMessages = asyncHandler(async (req, res) => {
   res.status(200).json({
     success: true,
     message: "Messages fetched successfully",
+    data,
+  });
+});
+
+const generateXrayRecommendationsHandler = asyncHandler(async (req, res) => {
+  const { chatId } = req.params;
+  const { report_id, language = "en" } = req.body || {};
+
+  if (!report_id) {
+    throw new ApiError(400, "report_id is required");
+  }
+
+  const data = await generateXrayRecommendationsForChat({
+    chatId,
+    userId: req.user.id,
+    reportId: report_id,
+    language,
+  });
+
+  res.status(201).json({
+    success: true,
+    message: "X-ray recommendations generated successfully",
     data,
   });
 });
@@ -133,8 +172,10 @@ module.exports = {
   createChat,
   getChats,
   archiveChat,
+  pinChat,
   createMessageHandler,
   getMessages,
+  generateXrayRecommendationsHandler,
   analyzeXrayHandler,
   createAgentMessageHandler,
 };

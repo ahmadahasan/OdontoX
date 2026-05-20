@@ -3,12 +3,91 @@
 ## What
 Booking can be initiated by users through backend scheduling APIs and by AI agent through internal callback.
 
+## Admin Doctor Control Slot Generation
+Doctor Control centralizes weekly schedule management and explicit dated slot
+generation, but it keeps the existing scheduling model unchanged:
+
+- Weekly `schedules` define recurring working days, off days, shifts,
+  `slot_duration`, and breaks.
+- Dated `time_slots` are the concrete bookable appointment inventory.
+- Editing a weekly schedule does not automatically create dated slots.
+- Admin must explicitly select a dentist/date range, preview, and then generate.
+
+Endpoints:
+
+- `POST /api/admin/doctors/:dentistId/slots/preview`
+- `POST /api/admin/doctors/:dentistId/slots/generate`
+
+Preview computes candidate slots only and does not insert rows. Generate inserts
+only missing `time_slots` with `status='available'`, `type='appointment'`,
+`version=1`, and `patient_id=NULL`.
+
+Safety rules:
+
+- Existing intervals are never overwritten.
+- Booked and blocked intervals are skipped and reported as conflicts.
+- Existing duplicate intervals are skipped, including legacy rows with
+  `type=NULL`.
+- Duplicate weekly schedule rows block generation.
+- Dentists must have clinic assignment before generation.
+- Past date ranges are rejected.
+
+Generated slots remain compatible with the Scheduling Assistant because they are
+explicitly stored as `type='appointment'`.
+
 ## User Booking Path
-1. Appointment booking endpoint `/api/appointments/book` and module appointments routes.
-2. Core booking service updates `time_slots` atomically:
-   - `UPDATE ... WHERE status='available'` (`appointment-booking.service.js:28-33`)
-   - fails with 409 on conflict (`:43-45`)
-3. Appointment row inserted (`:52-60`).
+1. Patient Treatment Plan booking first calls `POST /api/appointments/book/otp`.
+2. Backend generates a secure 6-digit OTP server-side, stores only its hash in `appointment_booking_otps`, sends it by email, and returns masked destination/cooldown metadata.
+3. Patient submits `otp_code` to `POST /api/appointments/book`.
+4. Backend verifies the OTP server-side, enforces expiry, max attempts, resend cooldown, and one-time consumption, then runs the existing booking logic.
+5. Core booking service updates `time_slots` atomically:
+   - `UPDATE ... WHERE status='available'`
+   - fails with 409 on conflict
+6. Appointment row inserted after the slot claim succeeds.
+
+## Appointment-Based Doctor Review Eligibility
+The explicit X-ray review-request workflow uses existing appointment history to
+determine which dentists a patient may send an AI report to.
+
+- Patient AI analysis remains private after upload.
+- `GET /api/patients/me/clinic-chat-options` returns dentists/clinics from the
+  patient's non-cancelled appointments.
+- `POST /api/patients/me/xrays/:xrayId/review-requests` accepts only a selected
+  dentist who has a non-cancelled appointment with that patient.
+- This appointment-based rule avoids assigning patient X-rays to arbitrary clinic
+  dentists and keeps Review Queue visibility consent-based.
+
+The public `/api/appointments/book` route requires OTP for patient self-booking.
+Shared/internal appointment service callers remain compatible and do not use the
+public Treatment Plan OTP precondition.
+
+Current delivery is email through the existing nodemailer service because SMS is
+blocked by Twilio A2P registration in the current environment. Twilio SMS remains
+available as a future delivery channel behind `BOOKING_OTP_DELIVERY_CHANNEL=sms`.
+
+Development email behavior:
+If SMTP variables are missing, or if SMTP delivery fails while `NODE_ENV` is not
+`production`, the existing email service writes the OTP email to
+`OdontoX/backend/logs/mail-outbox.log`. This keeps local development unblocked
+without weakening OTP verification.
+
+Production email behavior:
+If SMTP delivery fails in production, the API returns a safe delivery error and
+does not expose SMTP host/auth/socket internals.
+
+Google Identity Services warning:
+Browser warnings such as `google.accounts.id.initialize() is called multiple
+times` are unrelated to Treatment Plan OTP. OTP uses authenticated REST calls to
+`/api/appointments/book/otp` and `/api/appointments/book`, not Google auth.
+
+## Database Requirements
+Apply these SQL files to databases that do not already have the OTP table and
+email-delivery columns:
+
+```text
+OdontoX/backend/config/create-appointment-booking-otps.sql
+OdontoX/backend/config/alter-appointment-booking-otps-email-delivery.sql
+```
 
 ## AI Agent Booking Path
 1. Frontend scheduling chat calls `/api/ai/scheduling-chat` (`ChatAssistantPage.tsx:729-736`).

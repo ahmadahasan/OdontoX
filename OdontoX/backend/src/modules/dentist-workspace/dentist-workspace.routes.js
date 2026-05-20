@@ -11,6 +11,7 @@ router.get("/me/dashboard", controller.getDashboard);
 router.get("/me/patients", controller.getPatients);
 router.get("/me/patient-search", controller.searchPatients);
 router.post("/me/patient-invites", controller.invitePatient);
+router.get("/me/specialists", controller.getSpecialists);
 router.get("/me/patients/:patientId", controller.getPatient);
 
 router.get("/me/conversations", controller.getConversations);

@@ -37,8 +37,31 @@ const loginSchema = Joi.object({
   password: Joi.string().required(),
 });
 
+const passwordResetRequestSchema = Joi.object({
+  email: emailSchema.required(),
+});
+
+const passwordResetVerifySchema = Joi.object({
+  email: emailSchema.required(),
+  code: Joi.string().trim().pattern(/^\d{6}$/).required().messages({
+    "string.pattern.base": "Enter the 6-digit verification code",
+  }),
+});
+
+const passwordResetCompleteSchema = Joi.object({
+  email: emailSchema.required(),
+  reset_token: Joi.string().trim().length(64).hex().required(),
+  new_password: Joi.string().min(6).max(50).required(),
+  confirm_password: Joi.string().required().valid(Joi.ref("new_password")).messages({
+    "any.only": "Passwords do not match",
+  }),
+});
+
 module.exports = {
   registerSchema,
   registerDoctorSchema,
   loginSchema,
+  passwordResetRequestSchema,
+  passwordResetVerifySchema,
+  passwordResetCompleteSchema,
 };

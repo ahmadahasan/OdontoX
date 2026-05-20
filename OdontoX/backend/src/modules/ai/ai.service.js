@@ -452,6 +452,8 @@ module.exports = {
   getAiRunFindings,
   analyzeXrayById,
   getLatestResultForXray,
+  createAnnotatedSvg,
+  buildAnalysisSummary,
   MIN_DETECTION_CONFIDENCE,
   detectionColor,
   DETECTION_PALETTE,

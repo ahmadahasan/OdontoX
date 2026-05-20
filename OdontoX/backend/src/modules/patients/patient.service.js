@@ -257,16 +257,39 @@ const listMyClinicChatOptions = async ({ userId }) => {
       d.full_name AS dentist_name,
       d.email AS dentist_email,
       d.phone AS dentist_phone,
-      MAX(ts.slot_date) AS latest_slot_date
+      dp.specialization AS dentist_specialization,
+      MAX(ts.slot_date) AS latest_slot_date,
+      COALESCE(
+        MIN(CASE WHEN ts.slot_date >= CURDATE() THEN ts.slot_date END),
+        MAX(ts.slot_date)
+      ) AS appointment_date,
+      COALESCE(
+        MIN(CASE WHEN ts.slot_date >= CURDATE() THEN ts.start_time END),
+        MAX(ts.start_time)
+      ) AS appointment_start_time,
+      COALESCE(
+        MIN(CASE WHEN ts.slot_date >= CURDATE() THEN ts.end_time END),
+        MAX(ts.end_time)
+      ) AS appointment_end_time,
+      COALESCE(
+        MIN(CASE WHEN ts.slot_date >= CURDATE() THEN a.status END),
+        MAX(a.status)
+      ) AS appointment_status,
+      CASE
+        WHEN MIN(CASE WHEN ts.slot_date >= CURDATE() THEN ts.slot_date END) IS NOT NULL
+          THEN 'upcoming'
+        ELSE 'latest'
+      END AS appointment_context
     FROM appointments a
     JOIN time_slots ts ON ts.id = a.slot_id
     LEFT JOIN clinics c ON c.id = ts.clinic_id
     JOIN users d ON d.id = a.dentist_id
+    LEFT JOIN dentists dp ON dp.user_id = a.dentist_id
     WHERE a.patient_id = :userId
       AND a.status <> 'cancelled'
       AND ts.clinic_id IS NOT NULL
       AND a.dentist_id IS NOT NULL
-    GROUP BY ts.clinic_id, c.name, a.dentist_id, d.full_name, d.email, d.phone
+    GROUP BY ts.clinic_id, c.name, a.dentist_id, d.full_name, d.email, d.phone, dp.specialization
     ORDER BY latest_slot_date DESC, d.full_name ASC
     `,
     { replacements: { userId } }
@@ -279,7 +302,13 @@ const listMyClinicChatOptions = async ({ userId }) => {
     dentist_name: row.dentist_name || "Your dentist",
     dentist_email: row.dentist_email || null,
     dentist_phone: row.dentist_phone || null,
+    dentist_specialization: row.dentist_specialization || null,
     latest_slot_date: row.latest_slot_date || null,
+    appointment_date: row.appointment_date || row.latest_slot_date || null,
+    appointment_start_time: row.appointment_start_time || null,
+    appointment_end_time: row.appointment_end_time || null,
+    appointment_status: row.appointment_status || null,
+    appointment_context: row.appointment_context || null,
   }));
 };
 
@@ -610,6 +639,176 @@ const deleteMyMedicationSchedule = async ({ userId, scheduleId }) => {
   return { id: Number(scheduleId), deleted: true };
 };
 
+const requestXrayReview = async ({ userId, xrayId, dentistId, note = null }) => {
+  if (!dentistId) {
+    throw new ApiError(400, "dentist_id is required");
+  }
+
+  return sequelize.transaction(async (transaction) => {
+    const [xrayRows] = await sequelize.query(
+      `
+      SELECT id
+      FROM xrays
+      WHERE id = :xrayId AND patient_id = :userId
+      LIMIT 1
+      `,
+      {
+        replacements: { xrayId, userId },
+        transaction,
+      }
+    );
+
+    if (xrayRows.length === 0) {
+      throw new ApiError(404, "X-ray not found or access denied");
+    }
+
+    const [eligibleRows] = await sequelize.query(
+      `
+      SELECT a.dentist_id
+      FROM appointments a
+      JOIN time_slots ts ON ts.id = a.slot_id
+      JOIN dentists d ON d.user_id = a.dentist_id
+      JOIN users dentist ON dentist.id = a.dentist_id
+      WHERE a.patient_id = :userId
+        AND a.dentist_id = :dentistId
+        AND a.status <> 'cancelled'
+        AND dentist.is_active = 1
+      LIMIT 1
+      `,
+      {
+        replacements: { userId, dentistId },
+        transaction,
+      }
+    );
+
+    if (eligibleRows.length === 0) {
+      throw new ApiError(403, "No eligible dentist found for this review request");
+    }
+
+    const [existingRows] = await sequelize.query(
+      `
+      SELECT id, status
+      FROM dentist_reviews
+      WHERE xray_id = :xrayId AND dentist_id = :dentistId
+      ORDER BY id DESC
+      LIMIT 1
+      `,
+      {
+        replacements: { xrayId, dentistId },
+        transaction,
+      }
+    );
+
+    const notes = note || "Patient requested doctor review.";
+
+    if (existingRows.length > 0) {
+      const existing = existingRows[0];
+      if (existing.status === "pending") {
+        return {
+          state: "already_requested",
+          review_id: Number(existing.id),
+          xray_id: Number(xrayId),
+          dentist_id: Number(dentistId),
+          status: "pending",
+        };
+      }
+
+      await sequelize.query(
+        `
+        UPDATE dentist_reviews
+        SET notes = :notes, status = 'pending'
+        WHERE id = :reviewId
+        `,
+        {
+          replacements: { reviewId: existing.id, notes },
+          transaction,
+        }
+      );
+
+      return {
+        state: "requested",
+        review_id: Number(existing.id),
+        xray_id: Number(xrayId),
+        dentist_id: Number(dentistId),
+        status: "pending",
+      };
+    }
+
+    const [result] = await sequelize.query(
+      `
+      INSERT INTO dentist_reviews (
+        xray_id,
+        dentist_id,
+        notes,
+        status
+      )
+      VALUES (
+        :xrayId,
+        :dentistId,
+        :notes,
+        'pending'
+      )
+      `,
+      {
+        replacements: { xrayId, dentistId, notes },
+        transaction,
+      }
+    );
+
+    const reviewId = typeof result === "number" ? result : result?.insertId;
+
+    return {
+      state: "requested",
+      review_id: Number(reviewId),
+      xray_id: Number(xrayId),
+      dentist_id: Number(dentistId),
+      status: "pending",
+    };
+  });
+};
+
+const getMyXrayReviewRequest = async ({ userId, xrayId }) => {
+  const [rows] = await sequelize.query(
+    `
+    SELECT
+      x.id AS xray_id,
+      dr.id AS review_id,
+      dr.status,
+      dr.notes,
+      dentist.full_name AS dentist_name
+    FROM xrays x
+    LEFT JOIN dentist_reviews dr
+      ON dr.id = (
+        SELECT dr2.id
+        FROM dentist_reviews dr2
+        WHERE dr2.xray_id = x.id
+        ORDER BY dr2.id DESC
+        LIMIT 1
+      )
+    LEFT JOIN users dentist ON dentist.id = dr.dentist_id
+    WHERE x.id = :xrayId
+      AND x.patient_id = :userId
+    LIMIT 1
+    `,
+    { replacements: { userId, xrayId } }
+  );
+
+  if (rows.length === 0) {
+    throw new ApiError(404, "X-ray not found or access denied");
+  }
+
+  const row = rows[0];
+  const status = row.status || "not_requested";
+
+  return {
+    review_id: row.review_id ? Number(row.review_id) : null,
+    xray_id: Number(row.xray_id),
+    status,
+    notes: status === "pending" ? null : row.notes || null,
+    dentist_name: row.dentist_name || null,
+  };
+};
+
 module.exports = {
   listPatients,
   getPatientByUserId,
@@ -624,6 +823,8 @@ module.exports = {
   listMyClinicMessages,
   sendMyClinicMessageToSession,
   sendMyClinicMessage,
+  requestXrayReview,
+  getMyXrayReviewRequest,
   listMyMedicationSchedules,
   createMyMedicationSchedule,
   deleteMyMedicationSchedule,

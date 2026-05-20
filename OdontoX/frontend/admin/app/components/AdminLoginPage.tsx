@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { LockKeyhole, Mail } from 'lucide-react';
 import { ApiError, apiRequest } from '../../../app/lib/api';
 import { getStoredToken, getStoredUser, setStoredToken, setStoredUser } from '../lib/auth';
@@ -40,7 +40,7 @@ export function AdminLoginPage() {
     setSubmitting(true);
 
     try {
-      const response = await apiRequest<LoginResponse>('/auth/login', {
+      const response = await apiRequest<LoginResponse>('/auth/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
@@ -120,6 +120,12 @@ export function AdminLoginPage() {
                 />
               </div>
             </label>
+          </div>
+
+          <div className="mt-4 text-right text-[13px]">
+            <Link to="/admin/forgot-password" className="text-white/55 hover:text-white">
+              Forgot Password?
+            </Link>
           </div>
 
           {error ? (

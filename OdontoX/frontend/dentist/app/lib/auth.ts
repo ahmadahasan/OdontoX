@@ -71,7 +71,12 @@ export function setStoredUser(user: StoredUser) {
 }
 
 export function clearStoredToken() {
+  const legacyUser = parseUser(window.localStorage.getItem(LEGACY_USER_KEY));
   window.localStorage.removeItem(TOKEN_KEY);
   window.localStorage.removeItem(USER_KEY);
-}
 
+  if (String(legacyUser?.role || "").toLowerCase() === "dentist") {
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+    window.localStorage.removeItem(LEGACY_USER_KEY);
+  }
+}

@@ -12,6 +12,8 @@ import {
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest, toApiUrl } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
+import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
+import { OdontoXBrand } from "./OdontoXBrand";
 
 type Profile = {
   first_name: string;
@@ -61,12 +63,7 @@ type ApiEnvelope<T> = {
 
 function LogoMark() {
   return (
-    <Link to="/home" className="flex items-center gap-2 px-4 py-5 text-[22px] font-extrabold text-white">
-      <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/45 bg-white/15 shadow-[0_0_10px_rgba(255,255,255,0.5)]">
-        <span className="h-5 w-5 rounded-full border-4 border-white/45 bg-white/15" />
-      </span>
-      <span>dontoX</span>
-    </Link>
+    <OdontoXBrand to="/home" className="px-4 py-5" logoClassName="size-9" textClassName="text-[22px]" />
   );
 }
 
@@ -116,6 +113,7 @@ export function ClinicMessagesPage() {
   const [messages, setMessages] = useState<ClinicMessage[]>([]);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [sending, setSending] = useState(false);
   const [openingConversation, setOpeningConversation] = useState(false);
   const [loadingMessages, setLoadingMessages] = useState(false);
@@ -184,7 +182,7 @@ export function ClinicMessagesPage() {
           await loadMessages(firstConversationId, token);
         }
       } catch (requestError) {
-        if (requestError instanceof ApiError && requestError.status === 401) {
+        if (requestError instanceof ApiError && (requestError.status === 401 || requestError.status === 403)) {
           clearStoredToken();
           setToken(null);
           navigate("/login-form");
@@ -277,6 +275,7 @@ export function ClinicMessagesPage() {
     }
     setSelectedConversationId(sessionId);
     setError("");
+    setNotice("");
     try {
       await loadMessages(sessionId, token);
     } catch (requestError) {
@@ -294,6 +293,7 @@ export function ClinicMessagesPage() {
     setInput("");
     setSending(true);
     setError("");
+    setNotice("");
 
     try {
       const response = await apiRequest<ApiEnvelope<ClinicMessage>>(
@@ -319,6 +319,25 @@ export function ClinicMessagesPage() {
     clearStoredToken();
     setToken(null);
     navigate("/login-form");
+  }
+
+  function clearMessagesFromView() {
+    if (!activeConversation || messages.length === 0) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Clear messages from this view only?\n\nThis will hide the current messages on your screen, but it will not delete them from the clinic records. They may reappear if you reload or reopen the conversation.",
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setMessages([]);
+    setInput("");
+    setError("");
+    setNotice("Messages were cleared from this view only and were not deleted.");
   }
 
   return (
@@ -393,20 +412,31 @@ export function ClinicMessagesPage() {
                 {profile?.full_name || "User"}
               </p>
             </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-5 flex w-full items-center justify-center gap-2 text-[13px] font-extrabold text-white transition hover:text-white/80"
-            >
-              Logout
-              <LogOut size={16} strokeWidth={2.2} />
-            </button>
+            <LogoutConfirmDialog onConfirm={handleLogout}>
+              <button
+                type="button"
+                className="mt-5 flex w-full items-center justify-center gap-2 text-[13px] font-extrabold text-white transition hover:text-white/80"
+              >
+                Logout
+                <LogOut size={16} strokeWidth={2.2} />
+              </button>
+            </LogoutConfirmDialog>
           </div>
         </aside>
 
         <main className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-white/45 bg-[#454545]">
           <div className="mx-auto w-[88%] border-b border-white/45 px-12 py-8">
-            <h1 className="text-[22px] font-extrabold">Clinic messages</h1>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="text-[22px] font-extrabold">Clinic messages</h1>
+              <button
+                type="button"
+                onClick={clearMessagesFromView}
+                disabled={!activeConversation || messages.length === 0}
+                className="rounded-xl border border-white/35 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                Clear messages
+              </button>
+            </div>
             <p className="mt-2 text-[12px] text-white/55">
               {activeConversation
                 ? `${activeConversation.dentist_name} - ${activeConversation.clinic_name}`
@@ -557,6 +587,11 @@ export function ClinicMessagesPage() {
                   {error ? (
                     <div className="mt-4 rounded-2xl border border-rose-400/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
                       {error}
+                    </div>
+                  ) : null}
+                  {notice ? (
+                    <div className="mt-4 rounded-2xl border border-emerald-300/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+                      {notice}
                     </div>
                   ) : null}
                 </form>

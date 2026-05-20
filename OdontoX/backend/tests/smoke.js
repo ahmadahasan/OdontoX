@@ -100,7 +100,7 @@ async function testHealth() {
 
 async function testRegisterOrLogin() {
   // Try login first (user may already exist from a previous run)
-  const loginRes = await request(BASE_URL, "POST", "/api/auth/login", {
+  const loginRes = await request(BASE_URL, "POST", "/api/auth/patient/login", {
     email: TEST_EMAIL,
     password: TEST_PASSWORD,
   });

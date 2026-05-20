@@ -32,8 +32,103 @@ const {
   getMessageReportById,
   updateMessageReport,
 } = require("../message-reports/message-report.service");
+const {
+  listFeedbackForAdmin,
+  getAdminFeedbackFile,
+} = require("../doctor-ai/doctor-ai.service");
+const {
+  listCustomerCareFeedbackForAdmin,
+} = require("../support/customer-care-feedback.service");
 
 const toNumber = (value) => (value === null || typeof value === "undefined" ? null : Number(value));
+
+const DAY_CODES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const MYSQL_DAY_ORDER = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+const parseDateOnly = (value, fieldName) => {
+  const raw = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    throw new ApiError(400, `${fieldName} must be YYYY-MM-DD`);
+  }
+  const [year, month, day] = raw.split("-").map(Number);
+  const date = new Date(`${raw}T00:00:00`);
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.getFullYear() !== year ||
+    date.getMonth() + 1 !== month ||
+    date.getDate() !== day
+  ) {
+    throw new ApiError(400, `${fieldName} must be a valid date`);
+  }
+  return raw;
+};
+
+const todayDateOnly = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+};
+
+const addDays = (dateOnly, days) => {
+  const date = new Date(`${dateOnly}T00:00:00`);
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
+const diffDaysInclusive = (from, to) => {
+  const start = new Date(`${from}T00:00:00`);
+  const end = new Date(`${to}T00:00:00`);
+  return Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
+};
+
+const dayCodeForDate = (dateOnly) => {
+  const date = new Date(`${dateOnly}T00:00:00`);
+  return DAY_CODES[date.getDay()];
+};
+
+const timeToMinutes = (value) => {
+  if (typeof value !== "string" && !value?.toString) return null;
+  const raw = String(value).trim();
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(raw);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  return hours * 60 + minutes;
+};
+
+const minutesToTime = (minutes) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:00`;
+
+const normalizeTimeKey = (value) => String(value || "").slice(0, 5);
+
+const buildScheduleWindows = (schedule) => {
+  const start = timeToMinutes(schedule.start_time);
+  const end = timeToMinutes(schedule.end_time);
+  const slotDuration = Number(schedule.slot_duration || 0);
+  if (start === null || end === null || end <= start || slotDuration < 5) {
+    return [];
+  }
+
+  const breakStart = schedule.break_start_time ? timeToMinutes(schedule.break_start_time) : null;
+  const breakEnd = schedule.break_end_time ? timeToMinutes(schedule.break_end_time) : null;
+  const hasExplicitBreak = breakStart !== null && breakEnd !== null && breakEnd > breakStart;
+  const legacyBreakDuration = hasExplicitBreak ? 0 : Math.max(0, Number(schedule.break_duration || 0));
+
+  const windows = [];
+  let cursor = start;
+  while (cursor + slotDuration <= end) {
+    const next = cursor + slotDuration;
+    const overlapsBreak = hasExplicitBreak && cursor < breakEnd && next > breakStart;
+    if (!overlapsBreak) {
+      windows.push({
+        start_time: minutesToTime(cursor),
+        end_time: minutesToTime(next),
+      });
+    }
+    cursor = next + legacyBreakDuration;
+  }
+  return windows;
+};
 
 const makeInviteToken = () => crypto.randomBytes(32).toString("hex");
 const hashInviteToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
@@ -493,6 +588,179 @@ const updateAdminSchedule = ({ scheduleId, payload }) =>
   updateSchedule({ scheduleId, values: payload });
 const deleteAdminSchedule = (scheduleId) => deleteSchedule(scheduleId);
 
+const buildDoctorSlotGenerationPlan = async ({ dentistId, dateFrom, dateTo }) => {
+  const from = parseDateOnly(dateFrom, "date_from");
+  const to = parseDateOnly(dateTo, "date_to");
+  if (to < from) {
+    throw new ApiError(400, "date_to must be on or after date_from");
+  }
+  if (from < todayDateOnly()) {
+    throw new ApiError(400, "Slot generation date range cannot start in the past");
+  }
+  if (diffDaysInclusive(from, to) > 370) {
+    throw new ApiError(400, "Slot generation date range cannot exceed 370 days");
+  }
+
+  const dentist = await Dentist.findByPk(dentistId, {
+    include: [{ model: User, as: "user" }],
+  });
+  if (!dentist) {
+    throw new ApiError(404, "Dentist not found");
+  }
+  if (!dentist.clinic_id) {
+    throw new ApiError(400, "Dentist must be assigned to a clinic before generating slots");
+  }
+
+  const schedules = await Schedule.findAll({
+    where: { dentist_id: dentistId },
+    order: [["created_at", "ASC"], ["id", "ASC"]],
+  });
+
+  const schedulesByDay = new Map();
+  for (const schedule of schedules) {
+    const day = String(schedule.day_of_week || "").toLowerCase();
+    const current = schedulesByDay.get(day) || [];
+    current.push(schedule);
+    schedulesByDay.set(day, current);
+  }
+
+  const duplicateScheduleWarnings = MYSQL_DAY_ORDER
+    .map((day) => {
+      const dayRows = schedulesByDay.get(day) || [];
+      return dayRows.length > 1
+        ? {
+            day_of_week: day,
+            count: dayRows.length,
+            schedule_ids: dayRows.map((schedule) => Number(schedule.id)),
+          }
+        : null;
+    })
+    .filter(Boolean);
+
+  const existingSlots = await TimeSlot.findAll({
+    where: {
+      dentist_id: dentistId,
+      slot_date: { [Op.between]: [from, to] },
+    },
+    order: [["slot_date", "ASC"], ["start_time", "ASC"], ["id", "ASC"]],
+  });
+
+  const existingByInterval = new Map();
+  for (const slot of existingSlots) {
+    const key = [
+      String(slot.slot_date).slice(0, 10),
+      normalizeTimeKey(slot.start_time),
+      normalizeTimeKey(slot.end_time),
+    ].join("|");
+    const current = existingByInterval.get(key) || [];
+    current.push(slot);
+    existingByInterval.set(key, current);
+  }
+
+  const candidateSlots = [];
+  let workingDatesCount = 0;
+  let skippedOffDayCount = 0;
+  let skippedDuplicateCount = 0;
+  let skippedBookedBlockedConflicts = 0;
+  const skippedDetails = [];
+
+  for (let cursor = from; cursor <= to; cursor = addDays(cursor, 1)) {
+    const dayCode = dayCodeForDate(cursor);
+    const daySchedules = schedulesByDay.get(dayCode) || [];
+    if (daySchedules.length === 0) {
+      skippedOffDayCount += 1;
+      continue;
+    }
+
+    workingDatesCount += 1;
+    const schedule = daySchedules[0];
+    for (const window of buildScheduleWindows(schedule)) {
+      const key = [
+        cursor,
+        normalizeTimeKey(window.start_time),
+        normalizeTimeKey(window.end_time),
+      ].join("|");
+      const existing = existingByInterval.get(key) || [];
+      if (existing.length > 0) {
+        const hasBookedOrBlocked = existing.some((slot) =>
+          ["booked", "blocked"].includes(String(slot.status || "").toLowerCase())
+        );
+        if (hasBookedOrBlocked) {
+          skippedBookedBlockedConflicts += 1;
+        } else {
+          skippedDuplicateCount += 1;
+        }
+        skippedDetails.push({
+          slot_date: cursor,
+          start_time: window.start_time,
+          end_time: window.end_time,
+          reason: hasBookedOrBlocked ? "booked_or_blocked_conflict" : "duplicate_existing_slot",
+        });
+        continue;
+      }
+
+      candidateSlots.push({
+        clinic_id: Number(dentist.clinic_id),
+        dentist_id: Number(dentistId),
+        slot_date: cursor,
+        start_time: window.start_time,
+        end_time: window.end_time,
+        status: "available",
+        patient_id: null,
+        note: null,
+        created_at: new Date(),
+        version: 1,
+        type: "appointment",
+      });
+    }
+  }
+
+  return {
+    dentist: {
+      user_id: Number(dentist.user_id),
+      full_name: dentist.user?.full_name || null,
+      clinic_id: Number(dentist.clinic_id),
+    },
+    date_from: from,
+    date_to: to,
+    generated_slot_count: candidateSlots.length,
+    working_dates_count: workingDatesCount,
+    skipped_off_day_count: skippedOffDayCount,
+    skipped_duplicate_count: skippedDuplicateCount,
+    skipped_booked_blocked_conflicts: skippedBookedBlockedConflicts,
+    duplicate_schedule_warnings: duplicateScheduleWarnings,
+    skipped_details: skippedDetails.slice(0, 100),
+    candidateSlots,
+  };
+};
+
+const previewDoctorSlotGeneration = async ({ dentistId, dateFrom, dateTo }) => {
+  const plan = await buildDoctorSlotGenerationPlan({ dentistId, dateFrom, dateTo });
+  const { candidateSlots, ...response } = plan;
+  return response;
+};
+
+const generateDoctorSlots = async ({ dentistId, dateFrom, dateTo }) => {
+  const plan = await buildDoctorSlotGenerationPlan({ dentistId, dateFrom, dateTo });
+  if (plan.duplicate_schedule_warnings.length > 0) {
+    throw new ApiError(400, "Duplicate weekly schedule rows must be resolved before generating slots");
+  }
+
+  let insertedSlotCount = 0;
+  if (plan.candidateSlots.length > 0) {
+    await modelSequelize.transaction(async (transaction) => {
+      const inserted = await TimeSlot.bulkCreate(plan.candidateSlots, { transaction });
+      insertedSlotCount = inserted.length;
+    });
+  }
+
+  const { candidateSlots, ...response } = plan;
+  return {
+    ...response,
+    inserted_slot_count: insertedSlotCount,
+  };
+};
+
 const listXrays = async (query = {}) => {
   const replacements = {};
   const filters = [];
@@ -736,6 +1004,15 @@ const updateAdminMessageReport = async ({ actorId, reportId, payload }) => {
   return getAdminMessageReport({ actorId, reportId });
 };
 
+const listDoctorAiFeedback = () => listFeedbackForAdmin();
+const getDoctorAiFeedbackFile = ({ feedbackId, kind }) =>
+  getAdminFeedbackFile({ feedbackId, kind });
+const listCustomerCareFeedback = (query = {}) =>
+  listCustomerCareFeedbackForAdmin({
+    limit: query.limit,
+    offset: query.offset,
+  });
+
 module.exports = {
   getDashboard,
   listUsers,
@@ -756,6 +1033,8 @@ module.exports = {
   createAdminSchedule,
   updateAdminSchedule,
   deleteAdminSchedule,
+  previewDoctorSlotGeneration,
+  generateDoctorSlots,
   listXrays,
   listAiRuns,
   getAiRun,
@@ -763,6 +1042,9 @@ module.exports = {
   listAdminMessageReports,
   getAdminMessageReport,
   updateAdminMessageReport,
+  listDoctorAiFeedback,
+  getDoctorAiFeedbackFile,
+  listCustomerCareFeedback,
   listAdminActivityLogs,
   getAdminActivityLog,
 };

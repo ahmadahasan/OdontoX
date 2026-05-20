@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
+    "test": "node --test tests/*.test.js",
+    "smtp:verify": "node scripts/verify-smtp.js",
     "smoke": "node tests/smoke.js",
     "smoke:wait": "node tests/wait-for-health.js && node tests/smoke.js"
   },

@@ -89,7 +89,7 @@
     // graceful shutdown
   });
   ```
-- [ ] **Add rate limiting** on `/auth/login` and `/auth/register` endpoints
+- [ ] **Add rate limiting** on `/auth/patient/login`, `/auth/dentist/login`, `/auth/admin/login`, and `/auth/register` endpoints
 
 ### Stability [HIGH]
 

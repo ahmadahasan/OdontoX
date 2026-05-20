@@ -1,5 +1,7 @@
 const express = require("express");
 const authMiddleware = require("../../middlewares/auth.middleware");
+const requirePhoneMiddleware = require("../../middlewares/require-phone.middleware");
+const roleMiddleware = require("../../middlewares/role.middleware");
 const upload = require("../../config/multer");
 const {
   analyzeXrayHandler,
@@ -11,6 +13,7 @@ const {
   getXrayResults,
   generateTreatmentPlanHandler,
   schedulingChatHandler,
+  schedulingBookHandler,
 } = require("./ai.controller");
 
 const router = express.Router();
@@ -36,5 +39,12 @@ router.post("/treatment-plan", authMiddleware, generateTreatmentPlanHandler);
 router.post("/chat-stream", authMiddleware, chatStreamHandler);
 // Phase 3B: Scheduling chat (read-only agent — booking disabled until P4c).
 router.post("/scheduling-chat", authMiddleware, schedulingChatHandler);
+router.post(
+  "/scheduling-book",
+  authMiddleware,
+  requirePhoneMiddleware,
+  roleMiddleware("patient"),
+  schedulingBookHandler
+);
 
 module.exports = router;

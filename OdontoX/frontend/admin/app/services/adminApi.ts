@@ -60,6 +60,34 @@ export type AdminTimeSlot = {
   status: "available" | "booked" | "blocked" | string;
   patientId: string | null;
   note: string | null;
+  type?: string | null;
+};
+
+export type DoctorSlotGenerationResult = {
+  dentist: {
+    user_id: number;
+    full_name: string | null;
+    clinic_id: number;
+  };
+  date_from: string;
+  date_to: string;
+  generated_slot_count: number;
+  inserted_slot_count?: number;
+  working_dates_count: number;
+  skipped_off_day_count: number;
+  skipped_duplicate_count: number;
+  skipped_booked_blocked_conflicts: number;
+  duplicate_schedule_warnings: Array<{
+    day_of_week: string;
+    count: number;
+    schedule_ids: number[];
+  }>;
+  skipped_details?: Array<{
+    slot_date: string;
+    start_time: string;
+    end_time: string;
+    reason: string;
+  }>;
 };
 
 export type AdminDentist = {
@@ -78,6 +106,45 @@ export type AdminDentist = {
   linkedinUrl?: string;
   facebookUrl?: string;
   instagramUrl?: string;
+};
+
+export type DoctorAiFeedbackItem = {
+  id: string;
+  doctorId: string;
+  analysisId: string;
+  aiRunId: string | null;
+  feedbackText: string;
+  rating: number | null;
+  createdAt: string;
+  doctor: {
+    id: string;
+    fullName: string;
+    email: string;
+    phone: string | null;
+  } | null;
+  analysis: {
+    id: string;
+    originalFilename: string | null;
+    createdAt: string;
+    imageUrl: string;
+    annotatedImageUrl: string | null;
+    reportPayload: {
+      summary?: string;
+      findings?: Array<{ condition_name?: string; confidence?: number | string | null }>;
+      model_version?: string;
+    };
+  } | null;
+};
+
+export type CustomerCareFeedbackItem = {
+  id: string;
+  userMessage: string;
+  botReply: string;
+  source: "customer_care";
+  pageContext: string | null;
+  language: string | null;
+  feedbackReason: string | null;
+  createdAt: string;
 };
 
 // Canonical 3-letter ENUM matching the MySQL schedules.day_of_week column.
@@ -130,6 +197,51 @@ export const adminApi = {
 
   // ── Users (temporary dev dashboard endpoints) ────────────────────────
   users: () => unwrap<AdminUser[]>(apiRequest("/admin/users", { token: token() })),
+
+  doctorAiFeedback: (): Promise<DoctorAiFeedbackItem[]> =>
+    unwrap<any[]>(apiRequest("/admin/doctor-ai-feedback", { token: token() })).then((rows) =>
+      rows.map((row) => ({
+        id: String(row.id),
+        doctorId: String(row.doctor_id || ""),
+        analysisId: String(row.doctor_ai_analysis_id || ""),
+        aiRunId: row.ai_run_id == null ? null : String(row.ai_run_id),
+        feedbackText: row.feedback_text || "",
+        rating: row.rating == null ? null : Number(row.rating),
+        createdAt: row.created_at || "",
+        doctor: row.doctor
+          ? {
+              id: String(row.doctor.id),
+              fullName: row.doctor.full_name || "Doctor",
+              email: row.doctor.email || "",
+              phone: row.doctor.phone || null,
+            }
+          : null,
+        analysis: row.analysis
+          ? {
+              id: String(row.analysis.id),
+              originalFilename: row.analysis.original_filename || null,
+              createdAt: row.analysis.created_at || "",
+              imageUrl: row.analysis.image_url || "",
+              annotatedImageUrl: row.analysis.annotated_image_url || null,
+              reportPayload: row.analysis.report_payload || {},
+            }
+          : null,
+      })),
+    ),
+
+  customerCareFeedback: (): Promise<CustomerCareFeedbackItem[]> =>
+    unwrap<any[]>(apiRequest("/admin/customer-care-feedback", { token: token() })).then((rows) =>
+      rows.map((row) => ({
+        id: String(row.id),
+        userMessage: row.user_message || "",
+        botReply: row.bot_reply || "",
+        source: "customer_care",
+        pageContext: row.page_context || null,
+        language: row.language || null,
+        feedbackReason: row.feedback_reason || null,
+        createdAt: row.created_at || "",
+      })),
+    ),
 
   createUser: (payload: {
     role: "admin" | "dentist" | "patient";
@@ -189,6 +301,27 @@ export const adminApi = {
         token: token(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clinic_id: clinicId }),
+      }),
+    ),
+
+  updateDentist: (
+    dentistUserId: number | string,
+    payload: {
+      clinic_id?: number | string | null;
+      license_number?: string;
+      specialization?: string | null;
+      bio?: string | null;
+      linkedin_url?: string | null;
+      facebook_url?: string | null;
+      instagram_url?: string | null;
+    },
+  ) =>
+    unwrap<any>(
+      apiRequest(`/admin/dentists/${dentistUserId}`, {
+        method: "PATCH",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       }),
     ),
 
@@ -401,6 +534,7 @@ export const adminApi = {
         status: row.status || "available",
         patientId: row.patient_id != null ? String(row.patient_id) : null,
         note: row.note || null,
+        type: row.type || null,
       })),
     );
   },
@@ -414,13 +548,40 @@ export const adminApi = {
     status?: "available" | "booked" | "blocked";
     patient_id?: string | number | null;
     note?: string | null;
+    type?: "appointment" | "break" | "unavailable";
   }) =>
     unwrap<any>(
       apiRequest("/slots", {
         method: "POST",
         token: token(),
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(slot),
+        body: JSON.stringify({ ...slot, type: slot.type || "appointment" }),
+      }),
+    ),
+
+  previewDoctorSlots: (
+    dentistId: number | string,
+    payload: { date_from: string; date_to: string },
+  ): Promise<DoctorSlotGenerationResult> =>
+    unwrap<DoctorSlotGenerationResult>(
+      apiRequest(`/admin/doctors/${dentistId}/slots/preview`, {
+        method: "POST",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    ),
+
+  generateDoctorSlots: (
+    dentistId: number | string,
+    payload: { date_from: string; date_to: string },
+  ): Promise<DoctorSlotGenerationResult> =>
+    unwrap<DoctorSlotGenerationResult>(
+      apiRequest(`/admin/doctors/${dentistId}/slots/generate`, {
+        method: "POST",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
       }),
     ),
 

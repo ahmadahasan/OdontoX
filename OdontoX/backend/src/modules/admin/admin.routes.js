@@ -31,6 +31,8 @@ router.get("/schedules", controller.getSchedules);
 router.post("/schedules", controller.createSchedule);
 router.put("/schedules/:scheduleId", controller.updateSchedule);
 router.delete("/schedules/:scheduleId", controller.deleteSchedule);
+router.post("/doctors/:dentistId/slots/preview", controller.previewDoctorSlots);
+router.post("/doctors/:dentistId/slots/generate", controller.generateDoctorSlots);
 
 router.get("/xrays", controller.getXrays);
 router.get("/ai/runs", controller.getAiRuns);
@@ -39,6 +41,11 @@ router.get("/reports", controller.getReports);
 
 router.get("/message-reports", controller.getMessageReports);
 router.patch("/message-reports/:reportId", controller.updateMessageReport);
+
+router.get("/doctor-ai-feedback", controller.getDoctorAiFeedback);
+router.get("/doctor-ai-feedback/:feedbackId/image", controller.getDoctorAiFeedbackImage);
+router.get("/doctor-ai-feedback/:feedbackId/annotated-image", controller.getDoctorAiFeedbackAnnotatedImage);
+router.get("/customer-care-feedback", controller.getCustomerCareFeedback);
 
 router.get("/activity-logs", controller.getActivityLogs);
 router.get("/activity-logs/:id", controller.getActivityLog);

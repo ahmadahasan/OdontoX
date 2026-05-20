@@ -56,6 +56,7 @@ export function Patients() {
   const [searching, setSearching] = useState(false);
   const [inviteStatus, setInviteStatus] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+  const [searchNotice, setSearchNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -94,17 +95,24 @@ export function Patients() {
     if (value.length < 2) {
       setSearchResults([]);
       setSearching(false);
+      setSearchNotice('');
       return;
     }
 
     setSearching(true);
     setError('');
+    setSearchNotice('');
 
     const timeoutId = window.setTimeout(async () => {
       try {
-        const rows = await mockApi.searchPatients(value);
+        const result = await mockApi.searchPatients(value);
         if (active) {
-          setSearchResults(rows);
+          setSearchResults(result.rows);
+          setSearchNotice(
+            result.unavailableReason === 'clinic_unassigned'
+              ? result.message || 'Patient search is available after your dentist account is assigned to a clinic.'
+              : '',
+          );
         }
       } catch (requestError) {
         if (active) {
@@ -186,6 +194,12 @@ export function Patients() {
           </div>
         ) : null}
 
+        {searchNotice ? (
+          <div className="mb-5 rounded-[14px] border border-amber-300/35 bg-amber-500/15 px-4 py-3 text-sm text-amber-100">
+            {searchNotice}
+          </div>
+        ) : null}
+
         {(loading || searching) && (
           <div className="py-16 text-center text-lg text-white/75">
             {searching ? 'Searching...' : 'Loading...'}
@@ -194,7 +208,9 @@ export function Patients() {
 
         {!loading && !searching && cards.length === 0 ? (
           <div className="rounded-[18px] border border-white/50 bg-[#454545] px-6 py-10 text-center text-white/70">
-            {isSearchingAll
+            {searchNotice
+              ? 'No search results are available right now.'
+              : isSearchingAll
               ? 'No patients found for that search.'
               : 'No clinic patients yet. Search by name or email to send an invitation.'}
           </div>

@@ -64,7 +64,7 @@ const getTimeSlots = asyncHandler(async (req, res) => {
 });
 
 const createTimeSlotHandler = asyncHandler(async (req, res) => {
-  const { clinic_id, dentist_id, slot_date, start_time, end_time, status, patient_id, note } = req.body;
+  const { clinic_id, dentist_id, slot_date, start_time, end_time, status, patient_id, note, type } = req.body;
   if (!clinic_id || !dentist_id || !slot_date || !start_time || !end_time) {
     throw new ApiError(400, "Missing required time slot fields");
   }
@@ -77,6 +77,7 @@ const createTimeSlotHandler = asyncHandler(async (req, res) => {
     status,
     patient_id,
     note,
+    type,
   });
   res.status(201).json({ success: true, message: "Time slot created successfully", data });
 });

@@ -5,6 +5,7 @@ const {
   getProfile,
   getProfilePicture,
   updateProfile,
+  deleteProfilePicture,
   updatePassword,
   getPrivacy,
   updatePrivacy,
@@ -16,6 +17,7 @@ router.get("/profile/picture/:userId", getProfilePicture);
 router.get("/profile", authMiddleware, getProfile);
 router.get("/profile/picture", authMiddleware, getProfilePicture);
 router.put("/profile", authMiddleware, profileUpload.single("profile_picture"), updateProfile);
+router.delete("/profile/picture", authMiddleware, deleteProfilePicture);
 router.put("/profile/password", authMiddleware, updatePassword);
 router.get("/settings/privacy", authMiddleware, getPrivacy);
 router.put("/settings/privacy", authMiddleware, updatePrivacy);

@@ -49,6 +49,37 @@ const getHydratedUser = async (userId) => {
 
 const getUserProfile = async ({ userId }) => mapUserProfile(await getHydratedUser(userId));
 
+const getProfilesDir = () => path.resolve(process.cwd(), "uploads", "profiles");
+
+const resolveSafeProfileUploadPath = (storedPath) => {
+  if (!storedPath) return null;
+
+  const profilesDir = getProfilesDir();
+  const absolutePath = path.resolve(process.cwd(), storedPath);
+  const relative = path.relative(profilesDir, absolutePath);
+
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+    return null;
+  }
+
+  return absolutePath;
+};
+
+const unlinkProfileUploadIfSafe = async (storedPath) => {
+  const absolutePath = resolveSafeProfileUploadPath(storedPath);
+  if (!absolutePath) return;
+
+  try {
+    await fs.promises.unlink(absolutePath);
+  } catch (error) {
+    if (error && error.code !== "ENOENT") {
+      console.warn(
+        `[Profile] Failed to delete profile image file: ${error.message}`
+      );
+    }
+  }
+};
+
 const updateUserProfile = async ({
   userId,
   first_name,
@@ -60,6 +91,7 @@ const updateUserProfile = async ({
 }) => {
   const full_name = `${first_name} ${last_name}`.trim();
   const user = await getHydratedUser(userId);
+  const previousProfileImageUrl = user.profile_image_url;
 
   const existingUser = await User.findOne({
     where: { email },
@@ -96,6 +128,28 @@ const updateUserProfile = async ({
       typeof profile_picture === "undefined" ? user.profile_image_url : profile_picture,
     updated_at: new Date(),
   });
+
+  if (
+    typeof profile_picture !== "undefined" &&
+    previousProfileImageUrl &&
+    previousProfileImageUrl !== profile_picture
+  ) {
+    await unlinkProfileUploadIfSafe(previousProfileImageUrl);
+  }
+
+  return getUserProfile({ userId });
+};
+
+const deleteUserProfilePicture = async ({ userId }) => {
+  const user = await getHydratedUser(userId);
+  const previousProfileImageUrl = user.profile_image_url;
+
+  await user.update({
+    profile_image_url: null,
+    updated_at: new Date(),
+  });
+
+  await unlinkProfileUploadIfSafe(previousProfileImageUrl);
 
   return getUserProfile({ userId });
 };
@@ -182,6 +236,7 @@ const updateUserPrivacy = async ({
 module.exports = {
   getUserProfile,
   updateUserProfile,
+  deleteUserProfilePicture,
   getUserProfilePicturePath,
   updateUserPassword,
   getUserPrivacy,

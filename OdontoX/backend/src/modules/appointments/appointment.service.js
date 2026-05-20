@@ -89,6 +89,7 @@ const mapTimeSlot = (slot) => ({
   patient_id: slot.patient_id ? Number(slot.patient_id) : null,
   note: slot.note,
   created_at: slot.created_at,
+  type: slot.type || null,
   clinic_name: slot.clinic?.name || null,
   dentist_name: slot.dentist?.full_name || null,
   patient_name: slot.patient?.full_name || null,
@@ -296,6 +297,7 @@ const createTimeSlot = async ({
   status = "available",
   patient_id = null,
   note = null,
+  type = "appointment",
 }) => {
   const slot = await TimeSlot.create({
     clinic_id,
@@ -308,6 +310,7 @@ const createTimeSlot = async ({
     note,
     created_at: new Date(),
     version: 1,
+    type,
   });
 
   return mapTimeSlot(await getTimeSlotRecord(slot.id));

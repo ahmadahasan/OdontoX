@@ -13,6 +13,8 @@ import {
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest, toApiUrl } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
+import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
+import { OdontoXBrand } from "./OdontoXBrand";
 
 type Medication = {
   id: number;
@@ -70,6 +72,14 @@ type ScheduledMedicine = {
 type ApiEnvelope<T> = {
   success: boolean;
   data: T;
+};
+
+type BookingOtpResponse = {
+  delivery_channel?: "email" | "sms";
+  masked_phone: string;
+  masked_email?: string | null;
+  expires_in_seconds: number;
+  resend_cooldown_seconds: number;
 };
 
 type Profile = {
@@ -174,12 +184,7 @@ function ModalShell({
 
 function LogoMark() {
   return (
-    <Link to="/home" className="flex items-center gap-2 px-4 py-5 text-[22px] font-extrabold text-white">
-      <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/45 bg-white/15 shadow-[0_0_10px_rgba(255,255,255,0.5)]">
-        <span className="h-5 w-5 rounded-full border-4 border-white/45 bg-white/15" />
-      </span>
-      <span>dontoX</span>
-    </Link>
+    <OdontoXBrand to="/home" className="px-4 py-5" logoClassName="size-9" textClassName="text-[22px]" />
   );
 }
 
@@ -225,6 +230,10 @@ export function PatientTreatmentPlanPage() {
   const [selectedDentistId, setSelectedDentistId] = useState("");
   const [confirmCode, setConfirmCode] = useState("");
   const [booking, setBooking] = useState(false);
+  const [otpRequesting, setOtpRequesting] = useState(false);
+  const [otpInfo, setOtpInfo] = useState<BookingOtpResponse | null>(null);
+  const [resendAvailableAt, setResendAvailableAt] = useState(0);
+  const [cooldownRemaining, setCooldownRemaining] = useState(0);
   const [error, setError] = useState("");
   const [medicineForm, setMedicineForm] = useState({
     name: "",
@@ -292,7 +301,7 @@ export function PatientTreatmentPlanPage() {
             })),
         );
       } catch (requestError) {
-        if (requestError instanceof ApiError && requestError.status === 401) {
+        if (requestError instanceof ApiError && (requestError.status === 401 || requestError.status === 403)) {
           clearStoredToken();
           setToken(null);
           navigate("/login-form");
@@ -304,6 +313,21 @@ export function PatientTreatmentPlanPage() {
 
     void loadPlans();
   }, [navigate, token]);
+
+  useEffect(() => {
+    if (!resendAvailableAt) {
+      setCooldownRemaining(0);
+      return;
+    }
+
+    function tickCooldown() {
+      setCooldownRemaining(Math.max(0, Math.ceil((resendAvailableAt - Date.now()) / 1000)));
+    }
+
+    tickCooldown();
+    const intervalId = window.setInterval(tickCooldown, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [resendAvailableAt]);
 
   const currentPlan = plans[0] || null;
   const planMedicines = useMemo<ScheduledMedicine[]>(
@@ -447,12 +471,41 @@ export function PatientTreatmentPlanPage() {
     setSelectedDentistId("");
     setSelectedSlotId("");
     setConfirmCode("");
+    setOtpInfo(null);
+    setResendAvailableAt(0);
     setAppointmentStep("select");
   }
 
+  async function requestAppointmentOtp() {
+    if (!token || !selectedSlot) {
+      setError("Select an appointment before requesting a verification code.");
+      return;
+    }
+
+    setOtpRequesting(true);
+    setError("");
+
+    try {
+      const response = await apiRequest<ApiEnvelope<BookingOtpResponse>>("/appointments/book/otp", {
+        method: "POST",
+        token,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slot_id: selectedSlot.id }),
+      });
+      setOtpInfo(response.data);
+      setConfirmCode("");
+      setResendAvailableAt(Date.now() + response.data.resend_cooldown_seconds * 1000);
+      setAppointmentStep("confirm");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Failed to send verification code.");
+    } finally {
+      setOtpRequesting(false);
+    }
+  }
+
   async function bookAppointment() {
-    if (!token || !selectedSlot || confirmCode.trim().length < 4) {
-      setError("Select an appointment and enter the confirmation code.");
+    if (!token || !selectedSlot || confirmCode.trim().length !== 6) {
+      setError("Select an appointment and enter the 6-digit verification code.");
       return;
     }
 
@@ -464,7 +517,11 @@ export function PatientTreatmentPlanPage() {
         method: "POST",
         token,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slot_id: selectedSlot.id }),
+        body: JSON.stringify({
+          slot_id: selectedSlot.id,
+          dentist_id: selectedSlot.dentist_id || undefined,
+          otp_code: confirmCode,
+        }),
       });
       setAppointments((current) => [response.data, ...current]);
       setSlots((current) => current.filter((slot) => slot.id !== selectedSlot.id));
@@ -548,14 +605,15 @@ export function PatientTreatmentPlanPage() {
                 {profile?.full_name || "User"}
               </p>
             </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-5 flex w-full items-center justify-center gap-2 text-[13px] font-extrabold text-white transition hover:text-white/80"
-            >
-              Logout
-              <LogOut size={16} strokeWidth={2.2} />
-            </button>
+            <LogoutConfirmDialog onConfirm={handleLogout}>
+              <button
+                type="button"
+                className="mt-5 flex w-full items-center justify-center gap-2 text-[13px] font-extrabold text-white transition hover:text-white/80"
+              >
+                Logout
+                <LogOut size={16} strokeWidth={2.2} />
+              </button>
+            </LogoutConfirmDialog>
           </div>
         </aside>
 
@@ -832,6 +890,11 @@ export function PatientTreatmentPlanPage() {
         <ModalShell title="reserve appointment" onClose={() => setAppointmentStep(null)}>
           <div className="space-y-8 px-4">
             <p className="text-[11px] text-white">Clinic_name</p>
+            {error ? (
+              <p className="rounded-md border border-rose-300/45 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-100">
+                {error}
+              </p>
+            ) : null}
             <div className="flex flex-wrap items-center justify-center gap-3 text-[11px] font-bold">
               Date
               <select
@@ -885,11 +948,11 @@ export function PatientTreatmentPlanPage() {
             <div className="flex justify-end">
               <button
                 type="button"
-                disabled={!selectedSlotId}
-                onClick={() => setAppointmentStep("confirm")}
+                disabled={!selectedSlotId || otpRequesting}
+                onClick={requestAppointmentOtp}
                 className="rounded-lg bg-white px-5 py-2 text-[12px] font-bold text-[#333] disabled:opacity-50"
               >
-                Next
+                {otpRequesting ? "Sending..." : "Next"}
               </button>
             </div>
           </div>
@@ -900,27 +963,41 @@ export function PatientTreatmentPlanPage() {
         <ModalShell title="reserve appointment/confirm" onClose={() => setAppointmentStep(null)}>
           <div className="space-y-6 px-4 text-center">
             <p className="text-left text-[11px] text-white">Clinic_name</p>
+            {error ? (
+              <p className="rounded-md border border-rose-300/45 bg-rose-500/10 px-3 py-2 text-left text-[11px] text-rose-100">
+                {error}
+              </p>
+            ) : null}
             <h2 className="text-[11px] font-extrabold">Appointment Details:</h2>
             <p className="mx-auto max-w-[420px] text-[11px] font-bold leading-4">
               your appointment will be set {formatAppointmentDate(selectedSlot)} with doctor{" "}
               {selectedSlot.dentist_name || "dentist_name"} at {selectedSlot.clinic_name || "clinic_name"}
             </p>
             <div className="space-y-2 text-[10px]">
-              <p>a 6-Digit code was sent to your email, please paste it here to confirm your appointment</p>
+              <p>
+                A 6-digit code was sent to {otpInfo?.masked_email || otpInfo?.masked_phone || "your email"}. Enter it here to confirm your
+                appointment.
+              </p>
               <input
                 value={confirmCode}
                 onChange={(event) => setConfirmCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="000-000"
+                inputMode="numeric"
+                placeholder="000000"
                 className={fieldClass("mx-auto w-[120px] text-center")}
               />
-              <button type="button" className="block w-full text-[10px] text-sky-300">
-                resend the code
+              <button
+                type="button"
+                disabled={otpRequesting || cooldownRemaining > 0}
+                onClick={requestAppointmentOtp}
+                className="block w-full text-[10px] text-sky-300 disabled:text-white/45"
+              >
+                {cooldownRemaining > 0 ? `resend in ${cooldownRemaining}s` : "resend the code"}
               </button>
             </div>
             <div className="flex justify-end">
               <button
                 type="button"
-                disabled={booking || confirmCode.length < 4}
+                disabled={booking || confirmCode.length !== 6}
                 onClick={bookAppointment}
                 className="rounded-lg bg-white px-5 py-2 text-[12px] font-bold text-[#333] disabled:opacity-50"
               >

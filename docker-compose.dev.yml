@@ -1,0 +1,29 @@
+services:
+  odontox-backend:
+    environment:
+      NODE_ENV: development
+      ALLOW_MOCK_AI_FALLBACK: ${ALLOW_MOCK_AI_FALLBACK:-true}
+    volumes:
+      - ./OdontoX/backend:/app
+      - /app/node_modules
+      - odontox_uploads:/app/uploads
+    command: node --watch src/server.js
+
+  odontox-frontend:
+    build:
+      target: dev
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000/api}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-your-google-oauth-client-id.apps.googleusercontent.com}
+    volumes:
+      - ./OdontoX/frontend:/app
+      - /app/node_modules
+    command: npm run dev -- --host 0.0.0.0
+    ports:
+      - "${FRONTEND_PORT:-5174}:5173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s

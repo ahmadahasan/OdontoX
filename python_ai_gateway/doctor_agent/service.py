@@ -206,7 +206,7 @@ def resolve_doctor_by_name(session: Session, doctor_name: str) -> Doctor | None:
 
 def resolve_clinic_by_name(session: Session, clinic_name: str) -> Clinic | None:
     """Arabic-aware clinic lookup, parity with `resolve_clinic_by_name_mysql`."""
-    from .mysql_read import _candidate_search_terms
+    from .mysql_read import _clinic_candidate_search_terms
 
     cleaned = (clinic_name or "").strip()
     if not cleaned:
@@ -251,7 +251,7 @@ def list_clinics_search(session: Session, search: str | None) -> list[dict]:
 
     seen: set[int] = set()
     results: list[dict] = []
-    for cand in _candidate_search_terms(search):
+    for cand in _clinic_candidate_search_terms(search):
         rows = (
             session.execute(
                 select(Clinic).where(Clinic.name.ilike(f"%{cand}%")).order_by(Clinic.name.asc())

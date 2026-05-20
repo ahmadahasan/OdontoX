@@ -11,6 +11,7 @@ export function Messages() {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -55,10 +56,12 @@ export function Messages() {
     async function loadMessages() {
       if (!selectedConversation) {
         setMessages([]);
+        setNotice('');
         return;
       }
 
       setError('');
+      setNotice('');
       try {
         const rows = await mockApi.getConversationMessages(selectedConversation.id);
         if (active) {
@@ -92,6 +95,7 @@ export function Messages() {
     setInput('');
     setSending(true);
     setError('');
+    setNotice('');
 
     try {
       const newMessage = await mockApi.sendConversationMessage(selectedConversation.id, body);
@@ -109,6 +113,25 @@ export function Messages() {
     } finally {
       setSending(false);
     }
+  }
+
+  function clearMessagesFromView() {
+    if (!selectedConversation || messages.length === 0) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      'Clear messages from this view only?\n\nThis will hide the current messages on your screen, but it will not delete them from patient conversation records. They may reappear if you reload or reopen the conversation.',
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setMessages([]);
+    setInput('');
+    setError('');
+    setNotice('Messages were cleared from this view only and were not deleted.');
   }
 
   return (
@@ -166,10 +189,22 @@ export function Messages() {
         {selectedConversation ? (
           <>
             <div className="border-b border-white/20 p-4">
-              <h3 className="font-['Inter:Bold',sans-serif] text-[18px] text-white">{conversationTitle}</h3>
-              <p className="text-[12px] text-white/70">
-                {selectedConversation.patientEmail || `Patient ID: ${selectedConversation.patientId}`}
-              </p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-['Inter:Bold',sans-serif] text-[18px] text-white">{conversationTitle}</h3>
+                  <p className="text-[12px] text-white/70">
+                    {selectedConversation.patientEmail || `Patient ID: ${selectedConversation.patientId}`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearMessagesFromView}
+                  disabled={messages.length === 0}
+                  className="rounded-lg border border-white/40 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Clear messages
+                </button>
+              </div>
             </div>
 
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
@@ -203,6 +238,11 @@ export function Messages() {
             {error ? (
               <div className="mx-4 mb-3 rounded-lg border border-rose-300/40 bg-rose-500/15 px-4 py-3 text-sm text-rose-100">
                 {error}
+              </div>
+            ) : null}
+            {notice ? (
+              <div className="mx-4 mb-3 rounded-lg border border-emerald-300/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-100">
+                {notice}
               </div>
             ) : null}
 

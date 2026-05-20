@@ -64,6 +64,19 @@ const assertCanAccessSession = async (actor, sessionId) => {
     throw new ApiError(404, "Session not found");
   }
 
+  const isDoctorPrivateAiSession =
+    session.type === "ai" &&
+    session.dentist_id &&
+    !session.patient_id &&
+    !session.clinic_id;
+
+  if (isDoctorPrivateAiSession) {
+    if (actor.role === "dentist" && Number(session.dentist_id) === Number(actor.id)) {
+      return session;
+    }
+    throw new ApiError(403, "Forbidden: doctor AI chat is private to the owning dentist");
+  }
+
   if (actor.role === "admin") {
     return session;
   }

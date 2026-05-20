@@ -1,6 +1,8 @@
 import { Outlet, Link, Navigate, useLocation, useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
 import { Home, Building2, Users, LogOut, Search } from 'lucide-react';
 import { clearStoredToken, getStoredToken, getStoredUser } from '../lib/auth';
+import { ApiError, apiRequest } from '../../../app/lib/api';
 import imgLogo from "../../imports/HomeScreenFinishProfile/00a46689821f7494df2d25aa6b9afd3ca8cc7a2e.png";
 import imgProfile from "../../imports/HomeScreenFinishProfile/54e46d4e5633b25d6d4cc1272bc7c76eb93a7474.png";
 
@@ -9,6 +11,44 @@ export function AdminLayout() {
   const navigate = useNavigate();
   const token = getStoredToken();
   const user = getStoredUser();
+  const [authChecked, setAuthChecked] = useState(false);
+
+  useEffect(() => {
+    if (!token || user?.role !== 'admin') {
+      clearStoredToken();
+      setAuthChecked(true);
+      return;
+    }
+
+    let cancelled = false;
+    apiRequest<{ data: { role?: string } }>('/profile', { token })
+      .then((response) => {
+        if (cancelled) return;
+        if (response.data?.role !== 'admin') {
+          clearStoredToken();
+          navigate('/admin/login', { replace: true });
+          return;
+        }
+        setAuthChecked(true);
+      })
+      .catch((requestError) => {
+        if (cancelled) return;
+        if (requestError instanceof ApiError && (requestError.status === 401 || requestError.status === 403)) {
+          clearStoredToken();
+          navigate('/admin/login', { replace: true });
+          return;
+        }
+        setAuthChecked(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate, token, user?.role]);
+
+  if (!authChecked) {
+    return <div className="min-h-screen bg-black" />;
+  }
 
   if (!token || user?.role !== 'admin') {
     return <Navigate to="/admin/login" replace />;

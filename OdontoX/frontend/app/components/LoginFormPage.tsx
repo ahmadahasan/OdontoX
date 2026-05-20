@@ -1,8 +1,9 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest } from "../lib/api";
 import { setStoredToken, setStoredUser } from "../lib/auth";
-import { getGoogleClientId, signInWithGoogle } from "../lib/googleAuth";
+import { getGoogleClientId, renderGoogleSignInButton } from "../lib/googleAuth";
+import { OdontoXBrand } from "./OdontoXBrand";
 import { PublicSupportWidget } from "./PublicSupportWidget";
 
 type LoginResponse = {
@@ -22,16 +23,14 @@ type LoginResponse = {
 function Navbar() {
   return (
     <div className="mx-auto flex w-full max-w-[1240px] items-center justify-between border-b border-white/30 pb-4">
-      <Link to="/" className="text-[32px] font-bold text-white">
-        dontoX
-      </Link>
+      <OdontoXBrand to="/" />
       <div className="hidden gap-10 text-[18px] text-white/55 md:flex">
-        <Link to="/" className="hover:text-white">
+        <a href="/#model" className="hover:text-white">
           Our AI Model
-        </Link>
-        <Link to="/" className="hover:text-white">
+        </a>
+        <a href="/#features" className="hover:text-white">
           Features
-        </Link>
+        </a>
         <Link to="/login" className="hover:text-white">
           Sign Up
         </Link>
@@ -50,6 +49,7 @@ export function LoginFormPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
   const googleConfigured = Boolean(getGoogleClientId());
 
   // NOTE: this page is the public/patient login entry (the "Use OdontoX AI
@@ -58,13 +58,36 @@ export function LoginFormPage() {
   // would silently grant access to the admin dashboard from a non-admin
   // entry point. Admin access is only via /admin/login.
 
+  useEffect(() => {
+    if (!googleConfigured || !googleButtonRef.current) {
+      return;
+    }
+
+    void renderGoogleSignInButton({
+      container: googleButtonRef.current,
+      text: "signin_with",
+      onSuccess: (redirectPath) => {
+        setGoogleSubmitting(false);
+        navigate(redirectPath);
+      },
+      onError: (googleError) => {
+        setGoogleSubmitting(false);
+        setError(
+          googleError instanceof Error
+            ? googleError.message
+            : "Unable to sign in with Google right now.",
+        );
+      },
+    });
+  }, [googleConfigured, navigate]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setSubmitting(true);
 
     try {
-      const response = await apiRequest<LoginResponse>("/auth/login", {
+      const response = await apiRequest<LoginResponse>("/auth/patient/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
@@ -78,16 +101,6 @@ export function LoginFormPage() {
         return;
       }
 
-      if (response.data.user?.role === "admin") {
-        navigate("/admin");
-        return;
-      }
-
-      if (response.data.user?.role === "dentist") {
-        navigate("/dentist");
-        return;
-      }
-
       navigate("/home");
     } catch (requestError) {
       setError(
@@ -97,23 +110,6 @@ export function LoginFormPage() {
       );
     } finally {
       setSubmitting(false);
-    }
-  }
-
-  async function handleGoogleSignIn() {
-    setError("");
-    setGoogleSubmitting(true);
-
-    try {
-      navigate(await signInWithGoogle());
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Unable to sign in with Google right now.",
-      );
-    } finally {
-      setGoogleSubmitting(false);
     }
   }
 
@@ -146,7 +142,11 @@ export function LoginFormPage() {
               />
             </label>
 
-            <div className="text-right text-xs text-white/55">Forgot Password?</div>
+            <div className="text-right text-xs">
+              <Link to="/forgot-password" className="text-white/55 hover:text-white">
+                Forgot Password?
+              </Link>
+            </div>
 
             {error ? (
               <div className="rounded-2xl border border-rose-400/40 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
@@ -163,23 +163,25 @@ export function LoginFormPage() {
             </button>
 
             <div className="border-t border-white/20 pt-8 text-center">
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                disabled={googleSubmitting || !googleConfigured}
-                className="rounded-full bg-white px-8 py-3 text-sm font-medium text-black"
-              >
-                {googleConfigured
-                  ? googleSubmitting
-                    ? "Opening Google..."
-                    : "Login with Google"
-                  : "Google setup needed"}
-              </button>
-              {!googleConfigured ? (
+              {googleConfigured ? (
+                <>
+                  <div
+                    ref={googleButtonRef}
+                    className="flex justify-center"
+                    onClick={() => {
+                      setError("");
+                      setGoogleSubmitting(true);
+                    }}
+                  />
+                  {googleSubmitting ? (
+                    <p className="mt-3 text-xs text-white/60">Waiting for Google...</p>
+                  ) : null}
+                </>
+              ) : (
                 <p className="mt-3 text-xs text-white/60">
                   Add your Google OAuth client ID to enable this button.
                 </p>
-              ) : null}
+              )}
             </div>
 
             <p className="text-center text-sm text-white">

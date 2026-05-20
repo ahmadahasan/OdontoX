@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS appointment_booking_otps (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  slot_id BIGINT NOT NULL,
+  purpose VARCHAR(50) NOT NULL,
+  delivery_channel VARCHAR(20) NOT NULL DEFAULT 'email',
+  delivery_address VARCHAR(190) NOT NULL,
+  phone VARCHAR(20) NULL,
+  code_hash CHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  max_attempts INT NOT NULL DEFAULT 5,
+  consumed_at DATETIME NULL,
+  last_sent_at DATETIME NOT NULL,
+  created_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_booking_otps_lookup (user_id, slot_id, purpose, consumed_at),
+  INDEX idx_booking_otps_expires_at (expires_at),
+  CONSTRAINT fk_booking_otps_user FOREIGN KEY (user_id) REFERENCES users(id),
+  CONSTRAINT fk_booking_otps_slot FOREIGN KEY (slot_id) REFERENCES time_slots(id)
+);

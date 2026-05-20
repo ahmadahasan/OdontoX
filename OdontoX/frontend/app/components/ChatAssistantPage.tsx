@@ -1,8 +1,8 @@
 import type { ChangeEvent, FormEvent, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Archive,
   Calendar,
+  CalendarCheck2,
   ClipboardList,
   Home,
   Loader2,
@@ -10,20 +10,26 @@ import {
   MessageCircle,
   MessageSquare,
   Paperclip,
+  Pin,
+  PinOff,
   PlusSquare,
   Send,
   Sparkles,
   Stethoscope,
+  Trash2,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest, toApiUrl } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
 import { XrayViewerModal } from "./XrayViewerModal";
 import { isProductionDetection } from "../lib/detection-constants";
+import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
+import { OdontoXBrand } from "./OdontoXBrand";
 
 type Chat = {
   id: number;
   title: string;
+  is_pinned?: boolean;
   is_empty?: boolean;
 };
 
@@ -81,6 +87,27 @@ type MessageContent =
         medications: string[];
       };
       daily_schedule: Array<{ date: string; tasks: string[] }>;
+      estimated_sessions?: number;
+      treatment_phases?: string[];
+      session_plan?: TreatmentPlanData["session_plan"];
+      estimated_duration?: string;
+      priority_order?: string[];
+      follow_up_requirements?: string[];
+      follow_up_notes?: string[];
+      clinical_reasoning?: string;
+      disclaimer?: string;
+      translations?: TreatmentPlanData["translations"];
+    }
+  | {
+      type: "xray_recommendations";
+      report_id: number;
+      xray_id: number;
+      language: "en" | "ar" | string;
+      sections: Array<{
+        title: string;
+        items: string[];
+      }>;
+      disclaimer: string;
     }
   | {
       type: string;
@@ -106,16 +133,58 @@ type TreatmentPlanData = {
     medications: string[];
   };
   daily_schedule: Array<{ date: string; tasks: string[] }>;
+  estimated_sessions?: number;
+  treatment_phases?: string[];
+  session_plan?: Array<{
+    session_number: number;
+    phase: string;
+    target_condition: string;
+    target_severity: string;
+    target_count: number;
+    title: string;
+    steps: string[];
+    estimated_minutes: number;
+    suggested_date: string;
+    reasoning: string;
+  }>;
+  estimated_duration?: string;
+  priority_order?: string[];
+  follow_up_requirements?: string[];
+  follow_up_notes?: string[];
+  clinical_reasoning?: string;
+  disclaimer?: string;
+  translations?: {
+    ar?: Omit<TreatmentPlanData, "translations">;
+  };
+};
+
+type ClinicChatOption = {
+  clinic_id: number | null;
+  clinic_name: string;
+  dentist_id: number | null;
+  dentist_name: string;
+  dentist_email?: string | null;
+  dentist_phone?: string | null;
+  latest_slot_date?: string | null;
+  dentist_specialization?: string | null;
+  appointment_date?: string | null;
+  appointment_start_time?: string | null;
+  appointment_end_time?: string | null;
+  appointment_status?: string | null;
+  appointment_context?: "upcoming" | "latest" | string | null;
+};
+
+type ReviewRequestStatus = {
+  review_id: number | null;
+  xray_id: number;
+  status: "not_requested" | "pending" | "reviewed" | "rejected";
+  notes: string | null;
+  dentist_name: string | null;
 };
 
 function LogoMark() {
   return (
-    <Link to="/home" className="flex items-center gap-2 px-4 py-5 text-[22px] font-extrabold text-white">
-      <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/45 bg-white/15 shadow-[0_0_10px_rgba(255,255,255,0.5)]">
-        <span className="h-5 w-5 rounded-full border-4 border-white/45 bg-white/15" />
-      </span>
-      <span>dontoX</span>
-    </Link>
+    <OdontoXBrand to="/home" className="px-4 py-5" logoClassName="size-9" textClassName="text-[22px]" />
   );
 }
 
@@ -166,6 +235,143 @@ function SidebarAction({
       <span>{icon}</span>
       <span>{children}</span>
     </button>
+  );
+}
+
+const formatTime = (value?: string | null) => {
+  if (!value) return "";
+  return String(value).slice(0, 5);
+};
+
+const formatAppointmentLabel = (option: ClinicChatOption) => {
+  const date = option.appointment_date || option.latest_slot_date;
+  if (!date) return "";
+  const start = formatTime(option.appointment_start_time);
+  const end = formatTime(option.appointment_end_time);
+  const time = start && end ? ` · ${start}-${end}` : start ? ` · ${start}` : "";
+  const context = option.appointment_context === "upcoming" ? "Upcoming appointment" : "Latest appointment";
+  return `${context}: ${date}${time}`;
+};
+
+function DoctorOptionCard({
+  option,
+  selected,
+  onSelect,
+}: {
+  option: ClinicChatOption;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`w-full rounded-[18px] border px-4 py-3 text-left transition ${
+        selected
+          ? "border-sky-300 bg-sky-400/15 text-white"
+          : "border-white/18 bg-white/8 text-white/86 hover:border-white/35 hover:bg-white/12"
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold">{option.dentist_name || "Your dentist"}</p>
+          {option.dentist_specialization ? (
+            <p className="mt-1 truncate text-xs text-white/65">{option.dentist_specialization}</p>
+          ) : null}
+        </div>
+        <span
+          className={`mt-0.5 h-3 w-3 shrink-0 rounded-full border ${
+            selected ? "border-sky-200 bg-sky-200" : "border-white/40"
+          }`}
+          aria-hidden="true"
+        />
+      </div>
+      <p className="mt-2 text-xs text-white/70">{option.clinic_name || "Your clinic"}</p>
+      {formatAppointmentLabel(option) ? (
+        <p className="mt-2 text-xs leading-5 text-white/58">{formatAppointmentLabel(option)}</p>
+      ) : null}
+    </button>
+  );
+}
+
+function ReviewRequestModal({
+  options,
+  selectedDentistId,
+  submitting,
+  onSelect,
+  onClose,
+  onConfirm,
+}: {
+  options: ClinicChatOption[];
+  selectedDentistId: number | null;
+  submitting: boolean;
+  onSelect: (dentistId: number) => void;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const selectedOption = options.find((option) => option.dentist_id === selectedDentistId) || options[0];
+  const oneOption = options.length === 1;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="w-full max-w-[520px] rounded-[24px] border border-white/25 bg-[#3f3f3f] p-5 text-white shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-extrabold">Request Doctor Review</h2>
+            <p className="mt-1 text-sm leading-6 text-white/68">
+              {oneOption
+                ? "Confirm the dentist who will receive this X-ray report."
+                : "Choose which dentist should receive this X-ray report."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="rounded-full px-2 text-xl leading-none text-white/70 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+            aria-label="Close review request dialog"
+          >
+            x
+          </button>
+        </div>
+
+        <div className="mt-5 max-h-[360px] space-y-3 overflow-y-auto pr-1">
+          {options.map((option) =>
+            option.dentist_id ? (
+              <DoctorOptionCard
+                key={`${option.clinic_id || "clinic"}-${option.dentist_id}`}
+                option={option}
+                selected={option.dentist_id === selectedDentistId}
+                onSelect={() => onSelect(option.dentist_id as number)}
+              />
+            ) : null,
+          )}
+        </div>
+
+        <div className="mt-5 rounded-2xl border border-sky-300/20 bg-sky-400/10 px-4 py-3 text-xs leading-5 text-sky-100">
+          This sends only the selected X-ray/report for review. Your dentist can access it because you are explicitly requesting review.
+        </div>
+
+        <div className="mt-5 flex flex-wrap justify-end gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            className="rounded-full border border-white/25 px-4 py-2 text-sm text-white/80 transition hover:bg-white/10 disabled:opacity-40"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={submitting || !selectedOption?.dentist_id}
+            className="rounded-full border border-sky-300/40 bg-sky-400/15 px-4 py-2 text-sm font-bold text-sky-100 transition hover:bg-sky-400/25 disabled:opacity-45"
+          >
+            {submitting ? "Sending..." : "Send Review Request"}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -283,16 +489,28 @@ function MessageCard({
   onOpenViewer,
   onExportPdf,
   onGeneratePlan,
+  onGenerateRecommendations,
+  onRequestDoctorReview,
   generatingPlan,
+  generatingRecommendationsReportId,
   pdfExportingReportId,
+  requestingReviewXrayId,
+  reviewStatusByXrayId,
+  hasRecommendations,
 }: {
   message: ChatMessage;
   token: string | null;
   onOpenViewer: (content: Extract<MessageContent, { type: "analysis_report" }>) => void;
   onExportPdf: (reportId: number) => void;
   onGeneratePlan?: (aiRunId: number) => void;
+  onGenerateRecommendations?: (report: Extract<MessageContent, { type: "analysis_report" }>) => void;
+  onRequestDoctorReview?: (content: Extract<MessageContent, { type: "analysis_report" }>) => void;
   generatingPlan?: boolean;
+  generatingRecommendationsReportId?: number | null;
   pdfExportingReportId?: number | null;
+  requestingReviewXrayId?: number | null;
+  reviewStatusByXrayId?: Record<number, ReviewRequestStatus>;
+  hasRecommendations?: boolean;
 }) {
   const isUser = message.sender_type === "user";
   const bubbleClass = isUser
@@ -305,6 +523,15 @@ function MessageCard({
     // Anything without a valid real-segmentation polygon or with
     // sub-threshold confidence is dropped silently here.
     const strongFindings = message.content.findings.filter(isProductionDetection);
+    const reviewStatus = message.content.xray_id
+      ? reviewStatusByXrayId?.[message.content.xray_id]
+      : undefined;
+    const isReviewRequested = reviewStatus?.status === "pending";
+    const isReviewed = reviewStatus?.status === "reviewed";
+    const isRejected = reviewStatus?.status === "rejected";
+    const canRequestReview = !reviewStatus || reviewStatus.status === "not_requested";
+    const isGeneratingRecommendations =
+      generatingRecommendationsReportId === message.content.report_id;
     return (
       <div className={`max-w-[820px] rounded-[28px] border p-5 ${bubbleClass}`}>
         <div className="space-y-4">
@@ -380,7 +607,90 @@ function MessageCard({
                     {generatingPlan ? "Generating..." : "Treatment Plan"}
                   </button>
                 )}
+                {onGenerateRecommendations ? (
+                  <button
+                    type="button"
+                    disabled={isGeneratingRecommendations || hasRecommendations}
+                    onClick={() =>
+                      onGenerateRecommendations(
+                        message.content as Extract<MessageContent, { type: "analysis_report" }>,
+                      )
+                    }
+                    className="flex items-center gap-1.5 rounded-full border border-violet-300/40 bg-violet-400/10 px-4 py-2 text-sm text-violet-100 transition hover:bg-violet-400/20 disabled:opacity-50"
+                  >
+                    {isGeneratingRecommendations ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Sparkles size={14} strokeWidth={1.8} />
+                    )}
+                    {isGeneratingRecommendations
+                      ? "Generating..."
+                      : hasRecommendations
+                        ? "Recommendations Added"
+                        : "Recommendations"}
+                  </button>
+                ) : null}
+                {onRequestDoctorReview && message.content.xray_id ? (
+                  <button
+                    type="button"
+                    disabled={
+                      requestingReviewXrayId === message.content.xray_id ||
+                      !canRequestReview
+                    }
+                    onClick={() =>
+                      onRequestDoctorReview(
+                        message.content as Extract<MessageContent, { type: "analysis_report" }>,
+                      )
+                    }
+                    className="flex items-center gap-1.5 rounded-full border border-sky-300/40 bg-sky-400/10 px-4 py-2 text-sm text-sky-200 transition hover:bg-sky-400/20 disabled:opacity-50"
+                  >
+                    {requestingReviewXrayId === message.content.xray_id ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <MessageSquare size={14} strokeWidth={1.8} />
+                    )}
+                    {requestingReviewXrayId === message.content.xray_id
+                      ? "Sending..."
+                      : isReviewed
+                        ? "Reviewed"
+                        : isRejected
+                          ? "Review Closed"
+                          : isReviewRequested
+                        ? "Review Requested"
+                        : "Request Doctor Review"}
+                  </button>
+                ) : null}
               </div>
+
+              {isReviewRequested ? (
+                <div className="mt-4 rounded-2xl border border-sky-300/25 bg-sky-400/10 px-4 py-3 text-sm text-sky-100">
+                  Doctor review is pending.
+                </div>
+              ) : null}
+
+              {isReviewed ? (
+                <div className="mt-4 rounded-2xl border border-emerald-300/25 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-50">
+                  <p className="font-semibold">
+                    Doctor Review{reviewStatus.dentist_name ? ` by ${reviewStatus.dentist_name}` : ""}
+                  </p>
+                  {reviewStatus.notes ? (
+                    <p className="mt-2 whitespace-pre-wrap leading-6 text-white/80">{reviewStatus.notes}</p>
+                  ) : (
+                    <p className="mt-2 text-white/65">The doctor marked this review as complete.</p>
+                  )}
+                </div>
+              ) : null}
+
+              {isRejected ? (
+                <div className="mt-4 rounded-2xl border border-amber-300/25 bg-amber-400/10 px-4 py-3 text-sm text-amber-50">
+                  <p className="font-semibold">Doctor review closed</p>
+                  {reviewStatus.notes ? (
+                    <p className="mt-2 whitespace-pre-wrap leading-6 text-white/80">{reviewStatus.notes}</p>
+                  ) : (
+                    <p className="mt-2 text-white/65">The doctor could not complete this review.</p>
+                  )}
+                </div>
+              ) : null}
 
               <p className="mt-4 text-xs leading-5 text-white/45">{message.content.disclaimer}</p>
             </div>
@@ -418,60 +728,40 @@ function MessageCard({
   }
 
   if (message.content.type === "treatment_plan") {
-    const { ai_report, daily_schedule } = message.content;
+    return <TreatmentPlanMessageCard content={message.content} bubbleClass={bubbleClass} />;
+  }
+
+  if (message.content.type === "xray_recommendations") {
+    const isArabic = message.content.language === "ar";
     return (
-      <div className={`max-w-[720px] rounded-[28px] border p-5 ${bubbleClass}`}>
+      <div
+        className={`max-w-[720px] rounded-[28px] border p-5 ${bubbleClass}`}
+        dir={isArabic ? "rtl" : "ltr"}
+      >
         <div className="flex items-center gap-2">
-          <Stethoscope size={16} strokeWidth={1.8} className="text-emerald-400" />
-          <p className="text-[15px] font-bold text-white">AI Treatment Plan Suggestion</p>
+          <Sparkles size={16} strokeWidth={1.8} className="text-violet-300" />
+          <p className="text-[15px] font-bold text-white">
+            {isArabic ? "توصيات بعد تحليل الأشعة" : "X-ray Recommendations"}
+          </p>
         </div>
 
-        <p className="mt-3 text-xs uppercase tracking-wider text-white/50">Detected Issue</p>
-        <p className="mt-1 text-sm text-white/90">{ai_report.detected_issue}</p>
+        <div className="mt-4 space-y-4">
+          {message.content.sections.map((section, index) => (
+            <section
+              key={`${section.title}-${index}`}
+              className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
+            >
+              <p className="text-sm font-semibold text-white">{section.title}</p>
+              <ul className="mt-2 list-inside list-disc space-y-1 text-sm leading-6 text-white/78">
+                {section.items.map((item, itemIndex) => (
+                  <li key={itemIndex}>{item}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
 
-        {ai_report.procedures.length > 0 && (
-          <>
-            <p className="mt-4 text-xs uppercase tracking-wider text-white/50">Procedures</p>
-            <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-white/85">
-              {ai_report.procedures.map((proc, i) => (
-                <li key={i}>{proc}</li>
-              ))}
-            </ul>
-          </>
-        )}
-
-        {ai_report.medications.length > 0 && (
-          <>
-            <p className="mt-4 text-xs uppercase tracking-wider text-white/50">Medications</p>
-            <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-white/85">
-              {ai_report.medications.map((med, i) => (
-                <li key={i}>{med}</li>
-              ))}
-            </ul>
-          </>
-        )}
-
-        {daily_schedule.length > 0 && (
-          <>
-            <p className="mt-4 text-xs uppercase tracking-wider text-white/50">Schedule</p>
-            <div className="mt-2 space-y-2">
-              {daily_schedule.map((day, i) => (
-                <div key={i} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">
-                  <p className="text-xs font-semibold text-white/70">{day.date}</p>
-                  <ul className="mt-1 list-inside list-disc space-y-0.5 text-xs text-white/75">
-                    {day.tasks.map((task, j) => (
-                      <li key={j}>{task}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-
-        <p className="mt-4 text-[10px] leading-4 text-white/40">
-          This is an AI-generated advisory suggestion, not a medical prescription. Always consult your dentist.
-        </p>
+        <p className="mt-4 text-xs leading-5 text-white/45">{message.content.disclaimer}</p>
       </div>
     );
   }
@@ -480,6 +770,136 @@ function MessageCard({
     <div className={`max-w-[640px] rounded-[24px] border px-5 py-4 ${bubbleClass}`}>
       <p className="whitespace-pre-wrap text-sm leading-6 text-white/90">
         {"text" in message.content ? String(message.content.text ?? "") : ""}
+      </p>
+    </div>
+  );
+}
+
+function TreatmentPlanMessageCard({
+  content,
+  bubbleClass,
+}: {
+  content: Extract<MessageContent, { type: "treatment_plan" }>;
+  bubbleClass: string;
+}) {
+  const [language, setLanguage] = useState<"en" | "ar">("en");
+  const translated = content.translations?.ar;
+  const active = language === "ar" && translated ? translated : content;
+  const isArabic = language === "ar" && Boolean(translated);
+  const aiReport = active.ai_report;
+  const dailySchedule = active.daily_schedule || [];
+  const sessionPlan = active.session_plan || [];
+  const followUpNotes = active.follow_up_notes || active.follow_up_requirements || [];
+
+  return (
+    <div className={`max-w-[760px] rounded-[28px] border p-5 ${bubbleClass}`} dir={isArabic ? "rtl" : "ltr"}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Stethoscope size={16} strokeWidth={1.8} className="text-emerald-400" />
+          <p className="text-[15px] font-bold text-white">
+            {isArabic ? "اقتراح خطة علاج بالذكاء الاصطناعي" : "AI Treatment Plan Suggestion"}
+          </p>
+        </div>
+        {translated ? (
+          <button
+            type="button"
+            onClick={() => setLanguage((current) => (current === "en" ? "ar" : "en"))}
+            className="rounded-full border border-white/30 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/10"
+          >
+            {isArabic ? "English" : "العربية"}
+          </button>
+        ) : null}
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2 text-xs text-white/65">
+        {active.estimated_sessions ? (
+          <span className="rounded-full border border-white/15 px-3 py-1">
+            {isArabic ? "الجلسات" : "Sessions"}: {active.estimated_sessions}
+          </span>
+        ) : null}
+        {active.estimated_duration ? (
+          <span className="rounded-full border border-white/15 px-3 py-1">
+            {isArabic ? "المدة" : "Duration"}: {active.estimated_duration}
+          </span>
+        ) : null}
+      </div>
+
+      <p className="mt-4 text-xs uppercase tracking-wider text-white/50">
+        {isArabic ? "الملاحظة الأساسية" : "Detected Issue"}
+      </p>
+      <p className="mt-1 text-sm text-white/90">{aiReport.detected_issue}</p>
+
+      {sessionPlan.length > 0 ? (
+        <>
+          <p className="mt-4 text-xs uppercase tracking-wider text-white/50">
+            {isArabic ? "الجلسات المقترحة" : "Suggested Sessions"}
+          </p>
+          <div className="mt-2 space-y-3">
+            {sessionPlan.map((session) => (
+              <div key={session.session_number} className="rounded-xl border border-white/10 bg-white/5 px-3 py-3">
+                <p className="text-sm font-semibold text-white/85">
+                  {isArabic ? "الجلسة" : "Session"} {session.session_number}: {session.title}
+                </p>
+                <ul className="mt-2 list-inside list-disc space-y-1 text-xs leading-5 text-white/75">
+                  {session.steps.map((step, index) => (
+                    <li key={index}>{step}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : aiReport.procedures.length > 0 ? (
+        <>
+          <p className="mt-4 text-xs uppercase tracking-wider text-white/50">
+            {isArabic ? "الإجراءات" : "Procedures"}
+          </p>
+          <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-white/85">
+            {aiReport.procedures.map((proc, i) => (
+              <li key={i}>{proc}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
+      {dailySchedule.length > 0 && (
+        <>
+          <p className="mt-4 text-xs uppercase tracking-wider text-white/50">
+            {isArabic ? "الجدول" : "Schedule"}
+          </p>
+          <div className="mt-2 space-y-2">
+            {dailySchedule.map((day, i) => (
+              <div key={i} className="rounded-xl border border-white/10 bg-white/5 px-3 py-2">
+                <p className="text-xs font-semibold text-white/70">{day.date}</p>
+                <ul className="mt-1 list-inside list-disc space-y-0.5 text-xs text-white/75">
+                  {day.tasks.map((task, j) => (
+                    <li key={j}>{task}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {followUpNotes.length > 0 ? (
+        <>
+          <p className="mt-4 text-xs uppercase tracking-wider text-white/50">
+            {isArabic ? "ملاحظات المتابعة" : "Follow-up Notes"}
+          </p>
+          <ul className="mt-1 list-inside list-disc space-y-1 text-sm text-white/85">
+            {followUpNotes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+
+      <p className="mt-4 text-[10px] leading-4 text-white/40">
+        {active.disclaimer ||
+          (isArabic
+            ? "هذه الخطة إرشادية ويجب تأكيدها عند طبيب الأسنان."
+            : "This AI-generated treatment plan is supportive information only. A qualified dentist must confirm the findings and treatment decisions.")}
       </p>
     </div>
   );
@@ -930,7 +1350,7 @@ function SchedulePickerCard({
     setBooking(true);
     setBookError("");
     try {
-      await apiRequest<ApiEnvelope<{ id: number }>>("/appointments/book", {
+      await apiRequest<ApiEnvelope<{ id: number }>>("/ai/scheduling-book", {
         method: "POST",
         token,
         headers: { "Content-Type": "application/json" },
@@ -1047,9 +1467,12 @@ export function ChatAssistantPage() {
   const [input, setInput] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [error, setError] = useState("");
+  const [clearNotice, setClearNotice] = useState("");
   const [sending, setSending] = useState(false);
   const [archivingChatId, setArchivingChatId] = useState<number | null>(null);
+  const [pinningChatId, setPinningChatId] = useState<number | null>(null);
   const [generatingPlan, setGeneratingPlan] = useState(false);
+  const [generatingRecommendationsReportId, setGeneratingRecommendationsReportId] = useState<number | null>(null);
   const [streamingText, setStreamingText] = useState("");
   const [chatMode, setChatMode] = useState<ChatMode>("assistant");
   const [schedulingMessages, setSchedulingMessages] = useState<SchedulingMessage[]>([]);
@@ -1058,6 +1481,49 @@ export function ChatAssistantPage() {
   const [viewerReport, setViewerReport] =
     useState<Extract<MessageContent, { type: "analysis_report" }> | null>(null);
   const [pdfExportingReportId, setPdfExportingReportId] = useState<number | null>(null);
+  const [requestingReviewXrayId, setRequestingReviewXrayId] = useState<number | null>(null);
+  const [reviewStatusByXrayId, setReviewStatusByXrayId] = useState<Record<number, ReviewRequestStatus>>({});
+  const [reviewRequestDialog, setReviewRequestDialog] = useState<{
+    report: Extract<MessageContent, { type: "analysis_report" }>;
+    options: ClinicChatOption[];
+    selectedDentistId: number | null;
+  } | null>(null);
+  const [submittingReviewRequest, setSubmittingReviewRequest] = useState(false);
+
+  async function loadReviewRequestStatuses(messagesToInspect: ChatMessage[]) {
+    if (!token) {
+      return;
+    }
+
+    const xrayIds = Array.from(
+      new Set(
+        messagesToInspect
+          .map((message) =>
+            message.content.type === "analysis_report" && message.content.xray_id
+              ? message.content.xray_id
+              : null,
+          )
+          .filter((xrayId): xrayId is number => typeof xrayId === "number"),
+      ),
+    );
+
+    if (xrayIds.length === 0) {
+      setReviewStatusByXrayId({});
+      return;
+    }
+
+    const entries = await Promise.all(
+      xrayIds.map(async (xrayId) => {
+        const response = await apiRequest<ApiEnvelope<ReviewRequestStatus>>(
+          `/patients/me/xrays/${xrayId}/review-request`,
+          { token },
+        );
+        return [xrayId, response.data] as const;
+      }),
+    );
+
+    setReviewStatusByXrayId(Object.fromEntries(entries) as Record<number, ReviewRequestStatus>);
+  }
 
   async function refreshChats(nextActiveChatId?: number | null) {
     if (!token) {
@@ -1110,7 +1576,7 @@ export function ChatAssistantPage() {
         setChats([createdChat.data]);
         setActiveChatId(createdChat.data.id);
       } catch (requestError) {
-        if (requestError instanceof ApiError && requestError.status === 401) {
+        if (requestError instanceof ApiError && (requestError.status === 401 || requestError.status === 403)) {
           clearStoredToken();
           setToken(null);
           navigate("/login-form");
@@ -1140,6 +1606,7 @@ export function ChatAssistantPage() {
           { token },
         );
         setMessages(response.data);
+        await loadReviewRequestStatuses(response.data);
       } catch (requestError) {
         setError(
           requestError instanceof Error
@@ -1172,6 +1639,7 @@ export function ChatAssistantPage() {
       await refreshChats(response.data.id);
       setActiveChatId(response.data.id);
       setMessages([]);
+      setReviewStatusByXrayId({});
       setInput("");
       setSelectedFile(null);
       return response.data;
@@ -1185,13 +1653,24 @@ export function ChatAssistantPage() {
     }
   }
 
-  async function archiveChat(chatId: number) {
+  async function archiveChat(chatId: number, shouldConfirm = false) {
     if (!token || archivingChatId) {
-      return;
+      return false;
+    }
+
+    if (shouldConfirm) {
+      const chat = chats.find((item) => item.id === chatId);
+      const confirmed = window.confirm(
+        `Delete this AI chat?\n\n${chat?.title || "This chat"} will be archived and removed from your active chat list. Messages are not permanently deleted.`,
+      );
+      if (!confirmed) {
+        return false;
+      }
     }
 
     setArchivingChatId(chatId);
     setError("");
+    setClearNotice("");
 
     try {
       await apiRequest<ApiEnvelope<Chat>>(`/chats/${chatId}/archive`, {
@@ -1210,17 +1689,51 @@ export function ChatAssistantPage() {
         } else {
           setActiveChatId(null);
           setMessages([]);
+          setReviewStatusByXrayId({});
           await createNewChat();
         }
       }
+
+      return true;
     } catch (requestError) {
       setError(
         requestError instanceof Error
           ? requestError.message
           : "Failed to archive chat.",
       );
+      return false;
     } finally {
       setArchivingChatId(null);
+    }
+  }
+
+  async function setChatPinned(chat: Chat, isPinned: boolean) {
+    if (!token || pinningChatId) {
+      return;
+    }
+
+    setPinningChatId(chat.id);
+    setError("");
+    setClearNotice("");
+
+    try {
+      await apiRequest<ApiEnvelope<Chat>>(`/chats/${chat.id}/pin`, {
+        method: "PATCH",
+        token,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_pinned: isPinned }),
+      });
+
+      const response = await apiRequest<ApiEnvelope<Chat[]>>("/chats", { token });
+      setChats(response.data);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Failed to update chat pin state.",
+      );
+    } finally {
+      setPinningChatId(null);
     }
   }
 
@@ -1257,6 +1770,21 @@ export function ChatAssistantPage() {
           analyzeResponse.data.report_message,
           analyzeResponse.data.export_message,
         ]);
+        if (
+          analyzeResponse.data.report_message.content.type === "analysis_report" &&
+          analyzeResponse.data.report_message.content.xray_id
+        ) {
+          setReviewStatusByXrayId((current) => ({
+            ...current,
+            [analyzeResponse.data.report_message.content.xray_id as number]: {
+              review_id: null,
+              xray_id: analyzeResponse.data.report_message.content.xray_id as number,
+              status: "not_requested",
+              notes: null,
+              dentist_name: null,
+            },
+          }));
+        }
       }
 
       if (input.trim()) {
@@ -1368,6 +1896,47 @@ export function ChatAssistantPage() {
     navigate("/login-form");
   }
 
+  async function clearCurrentAssistantChat() {
+    if (!activeChatId || archivingChatId) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Clear this AI chat?\n\nThis will archive the current persisted AI chat and open a fresh chat. Messages are not permanently deleted.",
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setInput("");
+    setSelectedFile(null);
+    setStreamingText("");
+    const archived = await archiveChat(activeChatId);
+    if (archived) {
+      setClearNotice("Current AI chat was archived and a fresh chat was opened.");
+    }
+  }
+
+  function clearSchedulingMessages() {
+    if (schedulingMessages.length === 0) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Clear scheduling messages?\n\nThis scheduling conversation is local to this screen. Clearing it will remove the visible scheduling messages from this session only.",
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setSchedulingMessages([]);
+    setSchedulingInput("");
+    setError("");
+    setClearNotice("Scheduling messages were cleared from this session.");
+  }
+
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     setSelectedFile(event.target.files?.[0] || null);
   }
@@ -1413,8 +1982,7 @@ export function ChatAssistantPage() {
         sender_type: "assistant",
         content: {
           type: "treatment_plan",
-          ai_report: response.data.ai_report,
-          daily_schedule: response.data.daily_schedule,
+          ...response.data,
         },
       };
 
@@ -1427,6 +1995,170 @@ export function ChatAssistantPage() {
       );
     } finally {
       setGeneratingPlan(false);
+    }
+  }
+
+  function detectRecommendationLanguage(report: Extract<MessageContent, { type: "analysis_report" }>): "en" | "ar" {
+    const recentUserText = [...messages]
+      .reverse()
+      .find((message) => message.sender_type === "user" && message.content.type === "text");
+    const sourceText =
+      recentUserText?.content.type === "text"
+        ? recentUserText.content.text
+        : `${report.summary || ""} ${navigator.language || ""}`;
+    const arabicChars = (sourceText.match(/[\u0600-\u06FF]/g) || []).length;
+    return arabicChars > 0 || navigator.language.toLowerCase().startsWith("ar") ? "ar" : "en";
+  }
+
+  async function handleGenerateRecommendations(report: Extract<MessageContent, { type: "analysis_report" }>) {
+    if (!token || !activeChatId || generatingRecommendationsReportId !== null) {
+      return;
+    }
+
+    const existing = messages.find(
+      (message) =>
+        message.content.type === "xray_recommendations" &&
+        Number(message.content.report_id) === Number(report.report_id),
+    );
+
+    if (existing) {
+      setClearNotice("Recommendations are already saved in this chat.");
+      return;
+    }
+
+    setGeneratingRecommendationsReportId(report.report_id);
+    setError("");
+    setClearNotice("");
+
+    try {
+      const response = await apiRequest<ApiEnvelope<ChatMessage>>(
+        `/chats/${activeChatId}/xray-recommendations`,
+        {
+          method: "POST",
+          token,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            report_id: report.report_id,
+            language: detectRecommendationLanguage(report),
+          }),
+        },
+      );
+
+      setMessages((current) => {
+        const alreadyPresent = current.some(
+          (message) => Number(message.id) === Number(response.data.id),
+        );
+        const sameReportRecommendation = current.some(
+          (message) =>
+            message.content.type === "xray_recommendations" &&
+            Number(message.content.report_id) === Number(report.report_id),
+        );
+        return alreadyPresent || sameReportRecommendation ? current : [...current, response.data];
+      });
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Failed to generate recommendations.",
+      );
+    } finally {
+      setGeneratingRecommendationsReportId(null);
+    }
+  }
+
+  async function handleRequestDoctorReview(report: Extract<MessageContent, { type: "analysis_report" }>) {
+    if (!token || !report.xray_id || requestingReviewXrayId !== null) {
+      return;
+    }
+
+    setRequestingReviewXrayId(report.xray_id);
+    setError("");
+    setClearNotice("");
+
+    try {
+      const optionsResponse = await apiRequest<ApiEnvelope<ClinicChatOption[]>>(
+        "/patients/me/clinic-chat-options",
+        { token },
+      );
+      const options = (optionsResponse.data || []).filter((option) => option.dentist_id);
+
+      if (options.length === 0) {
+        setError("No eligible doctor found. Book an appointment before requesting doctor review.");
+        return;
+      }
+
+      setReviewRequestDialog({
+        report,
+        options,
+        selectedDentistId: options[0].dentist_id || null,
+      });
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Failed to request doctor review.",
+      );
+    } finally {
+      setRequestingReviewXrayId(null);
+    }
+  }
+
+  async function submitDoctorReviewRequest() {
+    if (!token || !reviewRequestDialog || submittingReviewRequest) {
+      return;
+    }
+
+    const { report, options, selectedDentistId } = reviewRequestDialog;
+    const selected = options.find((option) => option.dentist_id === selectedDentistId);
+    if (!report.xray_id || !selected?.dentist_id) {
+      setError("Choose a doctor before sending the review request.");
+      return;
+    }
+
+    setSubmittingReviewRequest(true);
+    setRequestingReviewXrayId(report.xray_id);
+    setError("");
+    setClearNotice("");
+
+    try {
+      const response = await apiRequest<ApiEnvelope<{ state: string }>>(
+        `/patients/me/xrays/${report.xray_id}/review-requests`,
+        {
+          method: "POST",
+          token,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dentist_id: selected.dentist_id,
+            note: "Patient requested doctor review from the AI Assistant.",
+          }),
+        },
+      );
+
+      setClearNotice(
+        response.data.state === "already_requested"
+          ? "Doctor review was already requested for this X-ray."
+          : "Doctor review request sent.",
+      );
+      setReviewStatusByXrayId((current) => ({
+        ...current,
+        [report.xray_id as number]: {
+          review_id: null,
+          xray_id: report.xray_id as number,
+          status: "pending",
+          notes: null,
+          dentist_name: selected.dentist_name || null,
+        },
+      }));
+      setReviewRequestDialog(null);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Failed to request doctor review.",
+      );
+    } finally {
+      setSubmittingReviewRequest(false);
+      setRequestingReviewXrayId(null);
     }
   }
 
@@ -1500,6 +2232,9 @@ export function ChatAssistantPage() {
             <SidebarLink to="/messages" icon={<MessageCircle size={15} strokeWidth={1.8} />}>
               Messages
             </SidebarLink>
+            <SidebarLink to="/appointments" icon={<CalendarCheck2 size={15} strokeWidth={1.7} />}>
+              View Appointments
+            </SidebarLink>
             <div className="px-5 py-2 text-[11px] text-white/78">AI-Assistant</div>
             <SidebarAction icon={<PlusSquare size={15} strokeWidth={1.7} />} onClick={createNewChat}>
               New chat
@@ -1533,17 +2268,34 @@ export function ChatAssistantPage() {
                     className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-[12px]"
                   >
                     <MessageSquare size={13} strokeWidth={1.8} />
-                    <span className="truncate">{chat.title}</span>
+                    <span className="truncate">
+                      {chat.is_pinned ? "Pinned · " : ""}
+                      {chat.title}
+                    </span>
                   </button>
                   <button
                     type="button"
-                    aria-label={`Archive ${chat.title}`}
-                    title="Archive chat"
+                    aria-label={`${chat.is_pinned ? "Unpin" : "Pin"} ${chat.title}`}
+                    title={chat.is_pinned ? "Unpin chat" : "Pin chat"}
+                    disabled={pinningChatId === chat.id}
+                    onClick={() => setChatPinned(chat, !chat.is_pinned)}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-white/45 opacity-0 transition hover:bg-white/12 hover:text-white group-hover:opacity-100 focus:opacity-100 disabled:opacity-40"
+                  >
+                    {chat.is_pinned ? (
+                      <PinOff size={13} strokeWidth={1.8} />
+                    ) : (
+                      <Pin size={13} strokeWidth={1.8} />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${chat.title}`}
+                    title="Delete chat"
                     disabled={archivingChatId === chat.id}
-                    onClick={() => archiveChat(chat.id)}
+                    onClick={() => archiveChat(chat.id, true)}
                     className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded text-white/45 opacity-0 transition hover:bg-white/12 hover:text-white group-hover:opacity-100 focus:opacity-100 disabled:opacity-40"
                   >
-                    <Archive size={13} strokeWidth={1.8} />
+                    <Trash2 size={13} strokeWidth={1.8} />
                   </button>
                 </div>
               ))}
@@ -1571,23 +2323,39 @@ export function ChatAssistantPage() {
                 {profile?.full_name || "User"}
               </p>
             </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="mt-5 flex w-full items-center justify-center gap-2 text-[13px] font-extrabold text-white transition hover:text-white/80"
-            >
-              Logout
-              <LogOut size={16} strokeWidth={2.2} />
-            </button>
+            <LogoutConfirmDialog onConfirm={handleLogout}>
+              <button
+                type="button"
+                className="mt-5 flex w-full items-center justify-center gap-2 text-[13px] font-extrabold text-white transition hover:text-white/80"
+              >
+                Logout
+                <LogOut size={16} strokeWidth={2.2} />
+              </button>
+            </LogoutConfirmDialog>
           </div>
         </aside>
 
         <main className="relative overflow-hidden">
           <div className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-white/45 bg-[#454545]">
             <div className="mx-auto w-[88%] border-b border-white/45 px-12 py-10">
-              <h1 className="text-[22px] font-extrabold">
-                {chatMode === "scheduling" ? "Scheduling Assistant" : "OdontoX AI-Assistant"}
-              </h1>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-[22px] font-extrabold">
+                  {chatMode === "scheduling" ? "Scheduling Assistant" : "OdontoX AI-Assistant"}
+                </h1>
+                <button
+                  type="button"
+                  onClick={chatMode === "scheduling" ? clearSchedulingMessages : clearCurrentAssistantChat}
+                  disabled={
+                    chatMode === "scheduling"
+                      ? schedulingMessages.length === 0
+                      : !activeChatId || archivingChatId === activeChatId
+                  }
+                  className="rounded-xl border border-white/35 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Clear messages
+                </button>
+              </div>
+              {clearNotice ? <p className="mt-3 text-xs text-emerald-100">{clearNotice}</p> : null}
             </div>
 
             {chatMode === "scheduling" ? (
@@ -1781,8 +2549,21 @@ export function ChatAssistantPage() {
                           onOpenViewer={setViewerReport}
                           onExportPdf={handleExportPdf}
                           onGeneratePlan={handleGenerateTreatmentPlan}
+                          onGenerateRecommendations={handleGenerateRecommendations}
+                          onRequestDoctorReview={handleRequestDoctorReview}
                           generatingPlan={generatingPlan}
+                          generatingRecommendationsReportId={generatingRecommendationsReportId}
                           pdfExportingReportId={pdfExportingReportId}
+                          requestingReviewXrayId={requestingReviewXrayId}
+                          reviewStatusByXrayId={reviewStatusByXrayId}
+                          hasRecommendations={
+                            message.content.type === "analysis_report" &&
+                            messages.some(
+                              (candidate) =>
+                                candidate.content.type === "xray_recommendations" &&
+                                Number(candidate.content.report_id) === Number(message.content.report_id),
+                            )
+                          }
                         />
                       ))}
                       {streamingText && (
@@ -1823,7 +2604,11 @@ export function ChatAssistantPage() {
                           title="Send"
                           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10 disabled:opacity-45"
                         >
-                          <Send size={27} fill="currentColor" strokeWidth={1.8} />
+                          {sending ? (
+                            <Loader2 size={22} className="animate-spin" />
+                          ) : (
+                            <Send size={27} fill="currentColor" strokeWidth={1.8} />
+                          )}
                         </button>
                       </div>
 
@@ -1844,6 +2629,25 @@ export function ChatAssistantPage() {
           </div>
         </main>
       </div>
+
+      {reviewRequestDialog ? (
+        <ReviewRequestModal
+          options={reviewRequestDialog.options}
+          selectedDentistId={reviewRequestDialog.selectedDentistId}
+          submitting={submittingReviewRequest}
+          onSelect={(dentistId) =>
+            setReviewRequestDialog((current) =>
+              current ? { ...current, selectedDentistId: dentistId } : current,
+            )
+          }
+          onClose={() => {
+            if (!submittingReviewRequest) {
+              setReviewRequestDialog(null);
+            }
+          }}
+          onConfirm={submitDoctorReviewRequest}
+        />
+      ) : null}
 
       {/* Interactive X-ray viewer (modal) — opened by "View output" in MessageCard.
           Prefer the raw X-ray as the background so the modal renders dynamic

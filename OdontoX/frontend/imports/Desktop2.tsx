@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { type MouseEvent, useEffect, useState } from "react";
 import { Link } from "react-router";
+import { OdontoXBrand } from "../app/components/OdontoXBrand";
 import { PublicSupportWidget } from "../app/components/PublicSupportWidget";
 import svgPaths from "./svg-st3kugr4zk";
 
@@ -8,10 +9,40 @@ const makeSvgDataUrl = (label: string, from: string, to: string) =>
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${from}"/><stop offset="100%" stop-color="${to}"/></linearGradient></defs><rect width="1200" height="800" fill="url(#g)"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="rgba(255,255,255,0.82)" font-family="Inter, Arial, sans-serif" font-size="46">${label}</text></svg>`
   )}`;
 
-const imgBe4Dd94603F94635Af36F0557Da9B75512 = makeSvgDataUrl("Logo", "#556074", "#313a48");
 const imgCustomerCare = makeSvgDataUrl("Customer Care", "#7f8ea3", "#4a5568");
 const imgXRayImage = makeSvgDataUrl("X-Ray Preview", "#495566", "#2f3946");
 const imgUntitledDesign121 = makeSvgDataUrl("Dashboard Preview", "#6b7280", "#3f4652");
+
+type LandingSectionId = "model" | "features";
+
+const LANDING_SCROLL_OFFSETS: Record<LandingSectionId, number> = {
+  model: 1573,
+  features: 2977,
+};
+
+function isLandingSectionId(value: string): value is LandingSectionId {
+  return value === "model" || value === "features";
+}
+
+function scrollToLandingSection(sectionId: LandingSectionId, behavior: ScrollBehavior = "smooth") {
+  const target = document.getElementById(sectionId);
+
+  if (target) {
+    target.scrollIntoView({ behavior, block: "start" });
+    return;
+  }
+
+  window.scrollTo({
+    top: LANDING_SCROLL_OFFSETS[sectionId],
+    behavior,
+  });
+}
+
+function handleLandingNavClick(event: MouseEvent<HTMLAnchorElement>, sectionId: LandingSectionId) {
+  event.preventDefault();
+  window.history.pushState(null, "", `#${sectionId}`);
+  scrollToLandingSection(sectionId);
+}
 
 function Text() {
   return (
@@ -94,8 +125,8 @@ function CustomerCare() {
 function MenuItems() {
   return (
     <div className="flex gap-[48px] items-center font-['Inter'] font-normal text-[20px] text-[rgba(255,255,255,0.55)] whitespace-nowrap" data-name="Menu Items">
-      <a href="#model" className="leading-[normal] cursor-pointer hover:text-white transition-colors">Our AI Model</a>
-      <a href="#features" className="leading-[normal] cursor-pointer hover:text-white transition-colors">Features</a>
+      <a href="#model" onClick={(event) => handleLandingNavClick(event, "model")} className="leading-[normal] cursor-pointer hover:text-white transition-colors">Our AI Model</a>
+      <a href="#features" onClick={(event) => handleLandingNavClick(event, "features")} className="leading-[normal] cursor-pointer hover:text-white transition-colors">Features</a>
       <Link to="/signup" className="leading-[normal] cursor-pointer hover:text-white transition-colors">Get Started</Link>
       <Link to="/faq" className="leading-[normal] cursor-pointer hover:text-white transition-colors">About Us</Link>
     </div>
@@ -104,14 +135,11 @@ function MenuItems() {
 
 function LogoContainer() {
   return (
-    <div className="flex items-center gap-[12px]" data-name="Logo Container">
-      <div className="h-[42px] w-[43px]" data-name="be4dd946-03f9-4635-af36-f0557da9b755 (1) 2">
-        <div className="relative size-full overflow-hidden pointer-events-none">
-          <img alt="" className="absolute h-[113.52%] left-[-5.07%] max-w-none top-[-4.62%] w-[110.13%]" src={imgBe4Dd94603F94635Af36F0557Da9B75512} />
-        </div>
-      </div>
-      <p className="font-['Inter'] font-bold leading-[normal] text-[32px] text-white">dontoX</p>
-    </div>
+    <OdontoXBrand
+      className="font-['Inter']"
+      logoClassName="h-[42px] w-[43px]"
+      textClassName="text-[32px]"
+    />
   );
 }
 
@@ -559,8 +587,25 @@ function Group4() {
 }
 
 export default function Desktop() {
+  useEffect(() => {
+    const scrollFromHash = () => {
+      const sectionId = window.location.hash.replace("#", "");
+
+      if (isLandingSectionId(sectionId)) {
+        window.setTimeout(() => scrollToLandingSection(sectionId, "auto"), 0);
+      }
+    };
+
+    scrollFromHash();
+    window.addEventListener("hashchange", scrollFromHash);
+
+    return () => window.removeEventListener("hashchange", scrollFromHash);
+  }, []);
+
   return (
-    <div className="bg-black relative size-full" data-name="Desktop - 2">
+    <div className="bg-black min-h-[4415px] overflow-x-hidden relative w-full" data-name="Desktop - 2">
+      <div id="model" aria-hidden="true" className="absolute left-0 top-[1573px] size-px" />
+      <div id="features" aria-hidden="true" className="absolute left-0 top-[2977px] size-px" />
       <section id="hero">
         <Hero />
       </section>
@@ -616,16 +661,18 @@ export default function Desktop() {
           </svg>
         </div>
       </div>
-      <section id="model">
+      <section id="process">
         <Group2 />
       </section>
-      <section id="analysis">
+      <section>
         <Group1 />
       </section>
-      <section id="features">
+      <section id="feature-cards">
         <Group />
       </section>
-      <Group3 />
+      <section>
+        <Group3 />
+      </section>
       <Group4 />
       <PublicSupportWidget />
       <div className="absolute h-[127px] left-[43px] top-[4101px] w-[1353px]" data-name="Vector">

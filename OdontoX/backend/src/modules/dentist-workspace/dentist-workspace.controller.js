@@ -16,8 +16,18 @@ const getPatients = asyncHandler(async (req, res) => {
 });
 
 const searchPatients = asyncHandler(async (req, res) => {
-  const data = await service.searchPatientsForInvite({ dentistId: req.user.id, query: req.query });
-  send(res, 200, "Patients fetched successfully", data);
+  const result = await service.searchPatientsForInvite({ dentistId: req.user.id, query: req.query });
+  const data = Array.isArray(result) ? result : result.rows;
+  const meta = Array.isArray(result) ? undefined : result.meta;
+  res.status(200).json({
+    success: true,
+    message:
+      meta?.search_unavailable_reason === "clinic_unassigned"
+        ? "Patient search is unavailable until your dentist account is assigned to a clinic."
+        : "Patients fetched successfully",
+    data,
+    ...(meta ? { meta } : {}),
+  });
 });
 
 const invitePatient = asyncHandler(async (req, res) => {
@@ -26,6 +36,19 @@ const invitePatient = asyncHandler(async (req, res) => {
     patientId: req.body.patient_id,
   });
   send(res, 201, "Patient invite sent successfully", data);
+});
+
+const getSpecialists = asyncHandler(async (req, res) => {
+  const result = await service.listSameClinicSpecialists({ dentistId: req.user.id, query: req.query });
+  res.status(200).json({
+    success: true,
+    message:
+      result.meta?.search_unavailable_reason === "clinic_unassigned"
+        ? "Specialist referrals are unavailable until your dentist account is assigned to a clinic."
+        : "Clinic specialists fetched successfully",
+    data: result.rows,
+    ...(result.meta ? { meta: result.meta } : {}),
+  });
 });
 
 const getPatient = asyncHandler(async (req, res) => {
@@ -209,6 +232,7 @@ module.exports = {
   getPatients,
   searchPatients,
   invitePatient,
+  getSpecialists,
   getPatient,
   getConversations,
   getConversationMessages,

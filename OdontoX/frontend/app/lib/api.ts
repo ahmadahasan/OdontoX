@@ -1,6 +1,25 @@
-const API_BASE_URL =
-  (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL?.replace(/\/$/, "") ||
-  "http://localhost:5000/api";
+const DEFAULT_API_BASE_URL = "http://localhost:5000/api";
+
+declare global {
+  interface Window {
+    __ODONTOX_CONFIG__?: Record<string, string | undefined>;
+  }
+}
+
+function normalizeApiBaseUrl(value?: string) {
+  const trimmed = value?.trim().replace(/\/+$/, "") || DEFAULT_API_BASE_URL;
+  return trimmed.endsWith("/api") ? trimmed : `${trimmed}/api`;
+}
+
+const runtimeApiBaseUrl =
+  typeof window !== "undefined"
+    ? window.__ODONTOX_CONFIG__?.VITE_API_BASE_URL
+    : undefined;
+
+const API_BASE_URL = normalizeApiBaseUrl(
+  runtimeApiBaseUrl ||
+    (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL,
+);
 
 export type ApiRequestOptions = {
   method?: string;
@@ -23,7 +42,12 @@ export function toApiUrl(path: string) {
     return path;
   }
 
-  return `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  const normalizedPath = `/${path.replace(/^\/+/, "")}`;
+  const apiPath = API_BASE_URL.endsWith("/api") && normalizedPath.startsWith("/api/")
+    ? normalizedPath.slice(4)
+    : normalizedPath;
+
+  return `${API_BASE_URL}${apiPath}`;
 }
 
 export async function apiRequest<T>(

@@ -5,6 +5,7 @@ const getReport = asyncHandler(async (req, res) => {
   const data = await getReportById({
     reportId: req.params.id,
     userId: req.user.id,
+    user: req.user,
   });
 
   res.status(200).json({
@@ -18,6 +19,7 @@ const exportReportPdf = asyncHandler(async (req, res) => {
   const report = await getReportById({
     reportId: req.params.id,
     userId: req.user.id,
+    user: req.user,
   });
 
   const pdfBuffer = await buildPdfBuffer(report);
@@ -34,6 +36,7 @@ const getAnnotatedImage = asyncHandler(async (req, res) => {
   const { report, absolutePath } = await getAnnotatedImagePath({
     reportId: req.params.id,
     userId: req.user.id,
+    user: req.user,
   });
 
   res.sendFile(absolutePath, {

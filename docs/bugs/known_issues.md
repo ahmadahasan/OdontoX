@@ -1,21 +1,43 @@
 # Known Issues
 
-## Active / Watchlist
-| Issue | Evidence | Risk |
-|---|---|---|
-| Possible double `/api` prefix in built URLs | Frontend base defaults to `/api` (`frontend/app/lib/api.ts:1-3`), backend embeds `/api/reports/...` in message payload (`backend/src/modules/chats/chat.service.js:343-357`) | broken annotated-image/PDF links in some env setups |
-| Profile immutability constraints on phone/DOB | backend rejects changes once set (`users/user.service.js:70-81`) and UI disables edits when present (`frontend/app/components/ProfilePage.tsx:200-212`) | user cannot correct bad initial values |
-| Chat/provider silent mock fallbacks | `chatbot.provider.js:35-37`, `scheduling.provider.js:21-24`, `yolo.provider.js:34-36` | degraded quality hidden as success |
-| Frontend build currently not runnable in this environment | `npm run build` in `OdontoX/frontend` returned `vite: not found` | local validation gap |
-| Backend smoke requires manually started services | smoke failed with `ECONNREFUSED` when backend not running | false-negative readiness checks |
+This file tracks unresolved issues only. Resolved authentication, Google auth,
+frontend build, Treatment Plan OTP, patient AI saved-chat management, dentist
+patient-search no-clinic handling, Review Queue referral modal, dentist logo
+navigation, Recent Activity view-toggle, Doctor Control explicit slot
+generation, Patient X-ray Recommendations Phase 2, and patient chatbot semantic
+scope refinement items are tracked in
+[[docs/bugs/resolved_issues.md]].
 
-## Repository-Reported (Advisory)
-Additional issues are documented in:
+## Main OdontoX Frontend
+| Status | Issue | Notes / Evidence | Suggested task split |
+|---|---|---|---|
+| needs manual QA | Auth/session browser regression coverage | Auth/session edge-case fixes are documented as resolved: dentist/admin logout clears matching legacy storage, dentist/admin layouts validate `/profile` before protected shell render, stale/wrong-role sessions clear and redirect, patient routes use a synchronous protected guard, and patient initial-load `401` / `403` clears auth. Remaining work is browser QA, not a known code defect | Manually seed expired or wrong-role `localStorage` tokens across patient, dentist, and admin route entry points and confirm clearing/redirect behavior |
+| pending | Forgot password recovery flow | Password recovery flow is not confirmed as implemented end-to-end | Verify backend support, email delivery, reset-token storage, and frontend pages |
+| pending | Customer care AI chatbot integration | Customer care chatbot integration remains product/implementation work | Define provider, scope, routing, and escalation to human support |
+| follow-up | Frontend CSS remains globally bundled | Route-level JS splitting is resolved, but public/admin/dentist CSS is still emitted as one global stylesheet | Consider CSS import boundaries or per-shell stylesheet loading if CSS payload becomes a measured bottleneck |
+| follow-up | Many small `lucide-react` icon chunks after route splitting | Vite no longer warns about large JS chunks, but dynamic route splitting can produce many tiny icon chunks | Consider a later `manualChunks` grouping pass only if network request count becomes a production concern |
+
+## Platform / Backend Watchlist
+| Status | Issue | Evidence | Risk |
+|---|---|---|---|
+| pending | Profile immutability constraints on phone/DOB | Backend rejects changes once set and UI disables edits when present | Users cannot self-correct bad initial values without admin/support flow |
+| partially resolved | Chat/provider mock fallbacks can hide degraded AI behavior | Providers can fall back to mock depending on environment/config | Production should keep mock fallback disabled and surface upstream failures clearly |
+| needs investigation | Backend smoke requires manually started services | Smoke tests fail with `ECONNREFUSED` when backend/gateway are not running | False-negative readiness checks unless process startup is automated |
+| pending | Review request timestamps/audit trail | `dentist_reviews` has no `created_at`/`updated_at`, so requested/reviewed ordering falls back to X-ray/report/review id behavior and there is no explicit request timestamp. No schema change was made for the minimal consent workflow. | Consider a future additive migration for request/review timestamps and audit status history |
+| follow-up | Slot generation lacks schema-level duplicate guard | Doctor Control preview/generate skips existing duplicate intervals and blocks duplicate weekly schedules, but there is not yet a database unique constraint for `(dentist_id, slot_date, start_time, end_time)`. Concurrent generate requests could still race until a schema-level guard exists. | Add a future unique/index strategy after cleaning existing duplicates and deciding how to handle legacy `NULL`-type rows |
+| follow-up | No holiday or exception-date model for scheduling | Off days are currently represented as no weekly schedule row for that weekday. There is no per-date holiday, vacation, or exception table yet. | Add an exception-date model if clinics need one-off closures or doctor vacations |
+| follow-up | No slot generation batch/audit table | Explicit generation reports counts immediately but does not persist generation batch metadata or audit history. | Add a generation batch/audit table if admins need rollback/history/reporting |
+| follow-up | Slot generation is per doctor/date range only | Doctor Control Phase 2 intentionally avoids clinic-wide or multi-doctor generation. | Consider clinic-wide generation only after per-doctor behavior is stable and auditable |
+| follow-up | Recommendation rule matching depends on known model labels | Patient X-ray Recommendations Phase 2 groups findings by deterministic label aliases such as caries, filling, root canal, impacted, and periodontal/gum/bone terms. New model labels may fall into the generic review bucket until aliases are added. | Add aliases when model output labels change or new classes are introduced |
+| follow-up | Recommendation priority does not include patient symptoms yet | Priority labels are derived from detected condition categories only. The rule engine does not yet combine findings with patient-reported pain, swelling, sensitivity, bleeding, or other symptoms. | Add optional symptom context only if collected safely from the patient UI |
+| follow-up | Recommendation sanitizer is not a worldwide drug dictionary | The backend sanitizer blocks common medication, dosage, and prescription wording, but it is not exhaustive for every possible drug name or spelling worldwide. | Expand blocked terms over time and keep deterministic tests for medication/dosage leakage |
+| follow-up | Patient chatbot semantic precheck depends on deterministic examples | The patient `/ai/chat-rag` and `/ai/chat-rag/stream` precheck now handles common Arabic/English oral symptom phrasing before RAG, but uncommon dialects, misspellings, or new symptom categories may still require added semantic prototypes or tests. | Add examples as real patient phrasing is observed, while keeping unrelated-topic blocking and medication guards in place |
+
+## Repository-Reported Advisory Items
+Additional historical reports exist in:
 - `/FINAL_KNOWN_ISSUES.md`
 - `/CRITICAL_RISKS.md`
 - `/PRODUCTION_READINESS_REPORT.md`
 
-These reports include claims that may reference older path names. Validate against live code before remediation.
-
-## Needs Verification
-- Any Bedrock-specific streaming path was not found in active backend/python service code.
+These reports may reference older paths or already-resolved issues. Validate
+against live code before remediation.

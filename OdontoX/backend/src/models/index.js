@@ -97,6 +97,7 @@ const ChatSession = sequelize.define(
     title: { type: DataTypes.STRING(255), allowNull: true },
     last_message_at: { type: DataTypes.DATE, allowNull: true },
     status: { type: DataTypes.ENUM("active", "closed"), allowNull: true, defaultValue: "active" },
+    is_pinned: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   },
   { tableName: "chat_sessions", timestamps: false }
 );
@@ -293,6 +294,50 @@ const Appointment = sequelize.define(
   { tableName: "appointments", timestamps: false }
 );
 
+const AppointmentBookingOtp = sequelize.define(
+  "AppointmentBookingOtp",
+  {
+    id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
+    user_id: { type: DataTypes.BIGINT, allowNull: false },
+    slot_id: { type: DataTypes.BIGINT, allowNull: false },
+    purpose: { type: DataTypes.STRING(50), allowNull: false },
+    delivery_channel: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "email" },
+    delivery_address: { type: DataTypes.STRING(190), allowNull: false },
+    phone: { type: DataTypes.STRING(20), allowNull: true },
+    code_hash: { type: DataTypes.STRING(64), allowNull: false },
+    expires_at: { type: DataTypes.DATE, allowNull: false },
+    attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    max_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 5 },
+    consumed_at: { type: DataTypes.DATE, allowNull: true },
+    last_sent_at: { type: DataTypes.DATE, allowNull: false },
+    created_at: { type: DataTypes.DATE, allowNull: true },
+    updated_at: { type: DataTypes.DATE, allowNull: true },
+  },
+  { tableName: "appointment_booking_otps", timestamps: false }
+);
+
+const PasswordResetOtp = sequelize.define(
+  "PasswordResetOtp",
+  {
+    id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
+    user_id: { type: DataTypes.BIGINT, allowNull: false },
+    role: { type: DataTypes.STRING(20), allowNull: false },
+    delivery_channel: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "email" },
+    delivery_address: { type: DataTypes.STRING(190), allowNull: false },
+    code_hash: { type: DataTypes.STRING(64), allowNull: false },
+    reset_token_hash: { type: DataTypes.STRING(64), allowNull: true },
+    expires_at: { type: DataTypes.DATE, allowNull: false },
+    verified_at: { type: DataTypes.DATE, allowNull: true },
+    consumed_at: { type: DataTypes.DATE, allowNull: true },
+    attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    max_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 5 },
+    last_sent_at: { type: DataTypes.DATE, allowNull: false },
+    created_at: { type: DataTypes.DATE, allowNull: true },
+    updated_at: { type: DataTypes.DATE, allowNull: true },
+  },
+  { tableName: "password_reset_otps", timestamps: false }
+);
+
 const Notification = sequelize.define(
   "Notification",
   {
@@ -333,6 +378,54 @@ const AiFeedback = sequelize.define(
   { tableName: "ai_feedback", timestamps: false }
 );
 
+const CustomerCareFeedback = sequelize.define(
+  "CustomerCareFeedback",
+  {
+    id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
+    user_message: { type: DataTypes.TEXT, allowNull: false },
+    bot_reply: { type: DataTypes.TEXT, allowNull: false },
+    source: {
+      type: DataTypes.ENUM("customer_care"),
+      allowNull: false,
+      defaultValue: "customer_care",
+    },
+    page_context: { type: DataTypes.STRING(500), allowNull: true },
+    language: { type: DataTypes.STRING(10), allowNull: true },
+    feedback_reason: { type: DataTypes.STRING(255), allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: false },
+  },
+  { tableName: "customer_care_feedback", timestamps: false }
+);
+
+const DoctorAiAnalysis = sequelize.define(
+  "DoctorAiAnalysis",
+  {
+    id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
+    doctor_id: { type: DataTypes.BIGINT, allowNull: false },
+    ai_run_id: { type: DataTypes.BIGINT, allowNull: true },
+    original_filename: { type: DataTypes.STRING(255), allowNull: true },
+    storage_path: { type: DataTypes.STRING(500), allowNull: false },
+    annotated_image_path: { type: DataTypes.STRING(500), allowNull: true },
+    report_payload: { type: DataTypes.JSON, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: true },
+  },
+  { tableName: "doctor_ai_analyses", timestamps: false }
+);
+
+const DoctorAiFeedback = sequelize.define(
+  "DoctorAiFeedback",
+  {
+    id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
+    doctor_id: { type: DataTypes.BIGINT, allowNull: false },
+    doctor_ai_analysis_id: { type: DataTypes.BIGINT, allowNull: false },
+    ai_run_id: { type: DataTypes.BIGINT, allowNull: true },
+    feedback_text: { type: DataTypes.TEXT, allowNull: false },
+    rating: { type: DataTypes.TINYINT, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: true },
+  },
+  { tableName: "doctor_ai_feedback", timestamps: false }
+);
+
 const UserPrivacy = sequelize.define(
   "UserPrivacy",
   {
@@ -369,6 +462,8 @@ User.hasOne(Patient, { foreignKey: "user_id", as: "patient_profile" });
 User.hasOne(UserPrivacy, { foreignKey: "user_id", as: "privacy" });
 User.hasMany(ActivityLog, { foreignKey: "user_id", as: "activity_logs" });
 User.hasMany(AiFeedback, { foreignKey: "user_id", as: "ai_feedback_entries" });
+User.hasMany(DoctorAiAnalysis, { foreignKey: "doctor_id", as: "doctor_ai_analyses" });
+User.hasMany(DoctorAiFeedback, { foreignKey: "doctor_id", as: "doctor_ai_feedback_entries" });
 User.hasMany(MessageReport, { foreignKey: "reported_by", as: "message_reports" });
 User.hasMany(TosAcceptance, { foreignKey: "user_id", as: "tos_acceptances" });
 Dentist.belongsTo(User, { foreignKey: "user_id", as: "user" });
@@ -396,9 +491,19 @@ Xray.belongsTo(ChatSession, { foreignKey: "session_id", as: "session" });
 Xray.belongsTo(User, { foreignKey: "patient_id", as: "patient" });
 AiRun.belongsTo(Xray, { foreignKey: "xray_id", as: "xray" });
 AiRun.hasMany(AiFeedback, { foreignKey: "run_id", as: "feedback_entries" });
+AiRun.hasMany(DoctorAiAnalysis, { foreignKey: "ai_run_id", as: "doctor_ai_analyses" });
+AiRun.hasMany(DoctorAiFeedback, { foreignKey: "ai_run_id", as: "doctor_ai_feedback_entries" });
 Detection.belongsTo(AiRun, { foreignKey: "run_id", as: "run" });
 AiFeedback.belongsTo(AiRun, { foreignKey: "run_id", as: "run" });
 AiFeedback.belongsTo(User, { foreignKey: "user_id", as: "user" });
+DoctorAiAnalysis.belongsTo(User, { foreignKey: "doctor_id", as: "doctor" });
+DoctorAiAnalysis.belongsTo(AiRun, { foreignKey: "ai_run_id", as: "run" });
+DoctorAiFeedback.belongsTo(User, { foreignKey: "doctor_id", as: "doctor" });
+DoctorAiFeedback.belongsTo(DoctorAiAnalysis, {
+  foreignKey: "doctor_ai_analysis_id",
+  as: "analysis",
+});
+DoctorAiFeedback.belongsTo(AiRun, { foreignKey: "ai_run_id", as: "run" });
 Prescription.belongsTo(User, { foreignKey: "patient_id", as: "patient" });
 Prescription.belongsTo(User, { foreignKey: "created_by", as: "creator" });
 Prescription.belongsTo(User, { foreignKey: "reviewed_by", as: "reviewer" });
@@ -421,6 +526,9 @@ TimeSlot.belongsTo(User, { foreignKey: "patient_id", as: "patient" });
 Appointment.belongsTo(TimeSlot, { foreignKey: "slot_id", as: "slot" });
 Appointment.belongsTo(User, { foreignKey: "patient_id", as: "patient" });
 Appointment.belongsTo(User, { foreignKey: "dentist_id", as: "dentist" });
+AppointmentBookingOtp.belongsTo(User, { foreignKey: "user_id", as: "user" });
+AppointmentBookingOtp.belongsTo(TimeSlot, { foreignKey: "slot_id", as: "slot" });
+PasswordResetOtp.belongsTo(User, { foreignKey: "user_id", as: "user" });
 Notification.belongsTo(User, { foreignKey: "user_id", as: "user" });
 
 module.exports = {
@@ -445,9 +553,14 @@ module.exports = {
   Schedule,
   TimeSlot,
   Appointment,
+  AppointmentBookingOtp,
+  PasswordResetOtp,
   Notification,
   ActivityLog,
   AiFeedback,
+  CustomerCareFeedback,
+  DoctorAiAnalysis,
+  DoctorAiFeedback,
   UserPrivacy,
   TosAcceptance,
 };

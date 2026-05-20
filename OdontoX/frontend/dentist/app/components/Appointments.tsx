@@ -2,6 +2,13 @@ import { useEffect, useState } from 'react';
 import { Calendar, Clock, User } from 'lucide-react';
 import { mockApi, Appointment } from '../services/mockApi';
 
+const statusLabel = (status: Appointment['status']) => {
+  if (status === 'confirmed') return 'Confirmed';
+  if (status === 'completed') return 'Completed';
+  if (status === 'cancelled') return 'Cancelled';
+  return status;
+};
+
 export function Appointments() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -104,13 +111,12 @@ export function Appointments() {
 
               <div className="flex flex-col gap-2 items-end">
                 <span className={`px-3 py-1 rounded text-sm font-['Inter:Medium',sans-serif] ${
-                  appointment.status === 'scheduled' ? 'bg-blue-500/20 text-blue-300' :
                   appointment.status === 'confirmed' ? 'bg-green-500/20 text-green-300' :
                   appointment.status === 'completed' ? 'bg-purple-500/20 text-purple-300' :
                   appointment.status === 'cancelled' ? 'bg-red-500/20 text-red-300' :
                   'bg-yellow-500/20 text-yellow-300'
                 }`}>
-                  {appointment.status}
+                  {statusLabel(appointment.status)}
                 </span>
 
                 <select
@@ -118,11 +124,9 @@ export function Appointments() {
                   onChange={(e) => handleStatusChange(appointment.id, e.target.value as Appointment['status'])}
                   className="bg-white/10 border border-white/50 rounded-lg px-3 py-1 text-white text-sm cursor-pointer hover:bg-white/20 transition-colors"
                 >
-                  <option value="scheduled">Scheduled</option>
                   <option value="confirmed">Confirmed</option>
                   <option value="completed">Completed</option>
                   <option value="cancelled">Cancelled</option>
-                  <option value="no-show">No Show</option>
                 </select>
               </div>
             </div>

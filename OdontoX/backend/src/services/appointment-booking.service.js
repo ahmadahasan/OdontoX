@@ -3,6 +3,7 @@ const ApiError = require("../utils/ApiError");
 const { Appointment, TimeSlot, sequelize } = require("../models");
 const { assertCanAccessPatient, assertPhoneCompleted, getUserContext } = require("./access-control.service");
 const { createNotification } = require("./notification.service");
+const { verifyBookingOtp } = require("./appointment-booking-otp.service");
 
 const bookSchema = Joi.object({
   slot_id: Joi.number().integer().positive().required(),
@@ -11,9 +12,10 @@ const bookSchema = Joi.object({
   // confirmed, so we can reject a stale or tampered slot_id whose dentist
   // doesn't match what the patient actually picked.
   dentist_id: Joi.number().integer().positive().optional(),
+  otp_code: Joi.string().pattern(/^\d{6}$/).optional(),
 });
 
-const bookAppointment = async ({ actorId, payload }) => {
+const bookAppointment = async ({ actorId, payload, requireOtp = false }) => {
   const { error, value } = bookSchema.validate(payload);
   if (error) {
     throw new ApiError(400, error.details[0].message);
@@ -67,6 +69,15 @@ const bookAppointment = async ({ actorId, payload }) => {
       String(preflightSlot.type).toLowerCase() !== "appointment"
     ) {
       throw new ApiError(409, "Slot is not bookable (break or unavailable)");
+    }
+
+    if (requireOtp && actor.role === "patient" && Number(actor.id) === Number(patientId)) {
+      await verifyBookingOtp({
+        userId: actor.id,
+        slotId: value.slot_id,
+        code: value.otp_code,
+        transaction,
+      });
     }
 
     // 4) atomic claim — only succeeds if the slot is still 'available'.

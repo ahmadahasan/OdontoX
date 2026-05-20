@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .agent import run_agent_chat
+from .config import AGENT_USE_MYSQL_READTHROUGH, get_runtime_diagnostics
 from .db import get_session
 from .schemas import AgentChatRequest, BookingCreate, ScheduleUpsertRequest
 from .service import (
@@ -22,6 +23,16 @@ from .service import (
     list_doctors_by_clinic,
     upsert_schedule_rule,
 )
+
+if AGENT_USE_MYSQL_READTHROUGH:
+    from .mysql_read import (
+        get_doctor_availability_mysql,
+        get_doctor_profile_mysql,
+        get_patient_bookings_mysql,
+        list_clinics_mysql,
+        list_doctors_by_clinic_mysql,
+        list_doctors_mysql,
+    )
 
 app = FastAPI(title="Dental Doctor Agent API", version="1.0.0")
 
@@ -50,29 +61,40 @@ def serve_ui():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "doctor-agent"}
+    return {"ok": True, "service": "doctor-agent", "config": get_runtime_diagnostics()}
 
 
 @app.get("/api/doctors")
 def api_list_doctors(search: str | None = Query(default=None)):
+    if AGENT_USE_MYSQL_READTHROUGH:
+        return {"ok": True, "items": list_doctors_mysql(search)}
     with get_session() as session:
         return {"ok": True, "items": list_doctors(session, search)}
 
 
 @app.get("/api/clinics")
 def api_list_clinics():
+    if AGENT_USE_MYSQL_READTHROUGH:
+        return {"ok": True, "items": list_clinics_mysql()}
     with get_session() as session:
         return {"ok": True, "items": list_clinics(session)}
 
 
 @app.get("/api/clinics/{clinic_id}/doctors")
 def api_list_clinic_doctors(clinic_id: int):
+    if AGENT_USE_MYSQL_READTHROUGH:
+        return {"ok": True, "items": list_doctors_by_clinic_mysql(clinic_id)}
     with get_session() as session:
         return {"ok": True, "items": list_doctors_by_clinic(session, clinic_id)}
 
 
 @app.get("/api/doctors/{doctor_id}")
 def api_doctor_profile(doctor_id: int):
+    if AGENT_USE_MYSQL_READTHROUGH:
+        profile = get_doctor_profile_mysql(doctor_id)
+        if profile is None:
+            raise HTTPException(status_code=404, detail="Doctor not found")
+        return {"ok": True, "doctor": profile}
     with get_session() as session:
         profile = get_doctor_profile(session, doctor_id)
         if profile is None:
@@ -86,6 +108,12 @@ def api_doctor_availability(doctor_id: int, target_date: str = Query(..., descri
         parsed_date = date.fromisoformat(target_date)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Invalid date format. Use YYYY-MM-DD") from exc
+
+    if AGENT_USE_MYSQL_READTHROUGH:
+        payload = get_doctor_availability_mysql(doctor_id, parsed_date)
+        if not payload.get("ok"):
+            raise HTTPException(status_code=404, detail=payload.get("message", "Not found"))
+        return payload
 
     with get_session() as session:
         payload = get_doctor_availability(session, doctor_id, parsed_date)
@@ -112,6 +140,8 @@ def api_create_booking(request: BookingCreate):
 
 @app.get("/api/patients/by-phone/{patient_phone}/bookings")
 def api_patient_bookings(patient_phone: str):
+    if AGENT_USE_MYSQL_READTHROUGH:
+        return get_patient_bookings_mysql(patient_phone)
     with get_session() as session:
         return get_patient_bookings(session, patient_phone)
 

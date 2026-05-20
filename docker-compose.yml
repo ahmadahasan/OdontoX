@@ -1,0 +1,159 @@
+services:
+  odontox-mysql:
+    image: mysql:8.4
+    container_name: odontox-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: odontox
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-this-mysql-root-password}
+      MYSQL_USER: ${MYSQL_USER:-odontox}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-this-odontox-db-password}
+      TZ: ${TZ:-Asia/Amman}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+03:00
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - odontox_mysql_data:/var/lib/mysql
+      - ./OdontoX/database_scheme.sql:/docker-entrypoint-initdb.d/00-schema.sql:ro
+      - ./OdontoX/backend/config:/docker-entrypoint-initdb.d/config:ro
+      - ./OdontoX/docker/mysql/10-compat-migrations.sql:/docker-entrypoint-initdb.d/10-compat-migrations.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  odontox-python-gateway:
+    build:
+      context: .
+      dockerfile: python_ai_gateway/Dockerfile
+    container_name: odontox-python-gateway
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8001
+      PROJECT_ROOT: /app
+      YOLO_MODEL_PATH: /app/models/best.pt
+      CHROMA_DIR: /app/chroma
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      EMBEDDING_MODEL_NAME: ${EMBEDDING_MODEL_NAME:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}
+      RAG_STARTUP_WARMUP: ${RAG_STARTUP_WARMUP:-true}
+      RAG_STARTUP_WARMUP_MODE: ${RAG_STARTUP_WARMUP_MODE:-background}
+      INTERNAL_AUTH_REQUIRED: "true"
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:-replace-with-a-shared-internal-service-token}
+      MYSQL_URL: mysql+pymysql://${MYSQL_USER:-odontox}:${MYSQL_PASSWORD:-change-this-odontox-db-password}@odontox-mysql:3306/odontox?charset=utf8mb4
+      AGENT_USE_MYSQL_READTHROUGH: "true"
+      BOOKING_VIA_AGENT_ENABLED: "true"
+      ODONTOX_INTERNAL_URL: http://odontox-backend:5000/api/internal
+      DATABASE_URL: sqlite:////app/doctor_agent_state/doctor_agent.db
+      TZ: ${TZ:-Asia/Amman}
+    ports:
+      - "${PYTHON_GATEWAY_PORT:-8001}:8001"
+    volumes:
+      - odontox_chroma_data:/app/chroma
+      - odontox_doctor_agent_data:/app/doctor_agent_state
+      - ./Rag_Model/Rag_Model/models/best.pt:/app/models/best.pt:ro
+    depends_on:
+      odontox-mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5).read()"]
+      interval: 15s
+      timeout: 8s
+      retries: 20
+      start_period: 60s
+
+  odontox-backend:
+    build:
+      context: ./OdontoX/backend
+    container_name: odontox-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 5000
+      DB_HOST: odontox-mysql
+      DB_PORT: 3306
+      DB_NAME: odontox
+      DB_USER: ${MYSQL_USER:-odontox}
+      DB_PASSWORD: ${MYSQL_PASSWORD:-change-this-odontox-db-password}
+      JWT_SECRET: ${JWT_SECRET:-replace-with-a-long-random-48-byte-secret}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-your-google-oauth-client-id.apps.googleusercontent.com}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:5174}
+      USE_PY_AI_SERVICE: ${USE_PY_AI_SERVICE:-true}
+      USE_PY_AI_RAG_SERVICE: ${USE_PY_AI_RAG_SERVICE:-true}
+      USE_PY_AI_SCHEDULING_SERVICE: ${USE_PY_AI_SCHEDULING_SERVICE:-true}
+      USE_PY_AI_TREATMENT_PLAN_SERVICE: ${USE_PY_AI_TREATMENT_PLAN_SERVICE:-true}
+      STREAM_RAG: ${STREAM_RAG:-false}
+      PY_AI_USE_MULTIPART: ${PY_AI_USE_MULTIPART:-true}
+      PY_AI_BASE_URL: http://odontox-python-gateway:8001
+      PY_AI_TIMEOUT_MS: ${PY_AI_TIMEOUT_MS:-60000}
+      PY_AI_RETRIES: ${PY_AI_RETRIES:-2}
+      INTERNAL_AUTH_TOKEN: ${INTERNAL_AUTH_TOKEN:-replace-with-a-shared-internal-service-token}
+      INTERNAL_HMAC_SECRET: ${INTERNAL_HMAC_SECRET:-replace-with-a-shared-hmac-secret}
+      ALLOW_MOCK_AI_FALLBACK: ${ALLOW_MOCK_AI_FALLBACK:-false}
+      BOOKING_OTP_DELIVERY_CHANNEL: ${BOOKING_OTP_DELIVERY_CHANNEL:-email}
+      BOOKING_OTP_HASH_SECRET: ${BOOKING_OTP_HASH_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_FROM_NUMBER: ${TWILIO_FROM_NUMBER:-}
+      TZ: ${TZ:-Asia/Amman}
+    ports:
+      - "${BACKEND_PORT:-5000}:5000"
+    volumes:
+      - odontox_uploads:/app/uploads
+      - odontox_mail_outbox:/app/logs
+    depends_on:
+      odontox-mysql:
+        condition: service_healthy
+      odontox-python-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  odontox-frontend:
+    build:
+      context: ./OdontoX/frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000/api}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-your-google-oauth-client-id.apps.googleusercontent.com}
+    container_name: odontox-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000/api}
+      VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-your-google-oauth-client-id.apps.googleusercontent.com}
+      TZ: ${TZ:-Asia/Amman}
+    ports:
+      - "${FRONTEND_PORT:-5174}:80"
+    depends_on:
+      odontox-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  odontox_mysql_data:
+  odontox_uploads:
+  odontox_chroma_data:
+  odontox_doctor_agent_data:
+  odontox_mail_outbox:

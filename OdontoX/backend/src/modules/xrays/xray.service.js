@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const ApiError = require("../../utils/ApiError");
+const sequelize = require("../../config/db");
 const { Xray } = require("../../models");
 
 const normalizeStoredPath = (storedPath) => path.resolve(process.cwd(), storedPath);
@@ -19,7 +20,49 @@ const mapXray = (xray) => ({
   mime_type: xray.mime_type,
 });
 
-const getXrayRecord = async ({ xrayId, userId }) => {
+const getXrayRecord = async ({ xrayId, userId, user = null }) => {
+  const xray = await Xray.findOne({
+    where: {
+      id: xrayId,
+    },
+  });
+
+  if (!xray) {
+    throw new ApiError(404, "X-ray not found or access denied");
+  }
+
+  const actorId = user?.id || userId;
+  const actorRole = String(user?.role || "").toLowerCase();
+
+  if (Number(xray.patient_id) === Number(actorId)) {
+    return xray;
+  }
+
+  if (actorRole === "dentist") {
+    const [reviewRows] = await sequelize.query(
+      `
+      SELECT id
+      FROM dentist_reviews
+      WHERE xray_id = :xrayId AND dentist_id = :dentistId
+      LIMIT 1
+      `,
+      {
+        replacements: {
+          xrayId,
+          dentistId: actorId,
+        },
+      }
+    );
+
+    if (reviewRows.length > 0) {
+      return xray;
+    }
+  }
+
+  throw new ApiError(404, "X-ray not found or access denied");
+};
+
+const getOwnedXrayRecord = async ({ xrayId, userId }) => {
   const xray = await Xray.findOne({
     where: {
       id: xrayId,
@@ -57,7 +100,8 @@ const createXray = async ({ userId, file, sessionId = null }) => {
   return mapXray(xray);
 };
 
-const getXrayById = async ({ xrayId, userId }) => mapXray(await getXrayRecord({ xrayId, userId }));
+const getXrayById = async ({ xrayId, userId, user = null }) =>
+  mapXray(await getXrayRecord({ xrayId, userId, user }));
 
 const listUserXrays = async ({ userId }) => {
   const xrays = await Xray.findAll({
@@ -68,8 +112,8 @@ const listUserXrays = async ({ userId }) => {
   return xrays.map(mapXray);
 };
 
-const getXrayFilePath = async ({ xrayId, userId }) => {
-  const xray = await getXrayById({ xrayId, userId });
+const getXrayFilePath = async ({ xrayId, userId, user = null }) => {
+  const xray = await getXrayById({ xrayId, userId, user });
   const absolutePath = normalizeStoredPath(xray.storage_path);
 
   if (!fs.existsSync(absolutePath)) {
@@ -83,7 +127,7 @@ const getXrayFilePath = async ({ xrayId, userId }) => {
 };
 
 const deleteXrayById = async ({ xrayId, userId }) => {
-  const xray = await getXrayRecord({ xrayId, userId });
+  const xray = await getOwnedXrayRecord({ xrayId, userId });
   const absolutePath = normalizeStoredPath(xray.storage_path);
 
   await xray.destroy();

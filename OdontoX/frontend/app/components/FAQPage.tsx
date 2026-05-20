@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { OdontoXBrand } from './OdontoXBrand';
+import { PublicSupportWidget } from './PublicSupportWidget';
 
 interface FAQ {
   id: string;
@@ -10,6 +12,8 @@ interface FAQ {
 
 export function FAQPage() {
   const [openItem, setOpenItem] = useState("");
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportPrefill, setSupportPrefill] = useState("");
 
   const faqs: FAQ[] = [
     {
@@ -116,9 +120,7 @@ export function FAQPage() {
       {/* Header */}
       <div className="absolute left-[108px] right-[108px] top-[50px]">
         <div className="flex items-center justify-between w-full">
-          <Link to="/" className="flex items-center gap-[12px] hover:opacity-80 transition-opacity">
-            <p className="font-['Inter'] font-bold leading-[normal] text-[32px] text-white">OdontoX</p>
-          </Link>
+          <OdontoXBrand to="/" className="hover:opacity-80 transition-opacity" />
           <Link 
             to="/" 
             className="font-['Inter'] font-medium text-[16px] text-white hover:text-[#7C86FF] transition-colors flex items-center gap-[8px]"
@@ -215,10 +217,24 @@ export function FAQPage() {
             Our support team is here to help. Contact us for personalized assistance with your dental practice needs.
           </p>
           <div className="flex gap-[16px]">
-            <button className="bg-white font-['Inter'] font-bold text-[16px] text-black px-[32px] py-[16px] rounded-[12px] hover:bg-[rgba(255,255,255,0.9)] transition-colors">
+            <button
+              type="button"
+              onClick={() => {
+                setSupportPrefill("");
+                setSupportOpen(true);
+              }}
+              className="bg-white font-['Inter'] font-bold text-[16px] text-black px-[32px] py-[16px] rounded-[12px] hover:bg-[rgba(255,255,255,0.9)] transition-colors"
+            >
               Contact Support
             </button>
-            <button className="border-2 border-white font-['Inter'] font-bold text-[16px] text-white px-[32px] py-[16px] rounded-[12px] hover:bg-[rgba(255,255,255,0.1)] transition-colors">
+            <button
+              type="button"
+              onClick={() => {
+                setSupportPrefill("I'd like to schedule an OdontoX demo.");
+                setSupportOpen(true);
+              }}
+              className="border-2 border-white font-['Inter'] font-bold text-[16px] text-white px-[32px] py-[16px] rounded-[12px] hover:bg-[rgba(255,255,255,0.1)] transition-colors"
+            >
               Schedule Demo
             </button>
           </div>
@@ -244,6 +260,11 @@ export function FAQPage() {
           </div>
         </div>
       </div>
+      <PublicSupportWidget
+        open={supportOpen}
+        onOpenChange={setSupportOpen}
+        prefillMessage={supportPrefill}
+      />
     </div>
   );
 }

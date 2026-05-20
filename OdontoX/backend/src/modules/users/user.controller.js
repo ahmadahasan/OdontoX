@@ -8,6 +8,7 @@ const {
 const {
   getUserProfile,
   updateUserProfile,
+  deleteUserProfilePicture,
   getUserProfilePicturePath,
   updateUserPassword,
   getUserPrivacy,
@@ -52,6 +53,18 @@ const getProfilePicture = asyncHandler(async (req, res) => {
   });
 
   res.sendFile(absolutePath);
+});
+
+const deleteProfilePicture = asyncHandler(async (req, res) => {
+  const data = await deleteUserProfilePicture({
+    userId: req.user.id,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Profile picture deleted successfully",
+    data,
+  });
 });
 
 const updatePassword = asyncHandler(async (req, res) => {
@@ -109,6 +122,7 @@ module.exports = {
   getProfile,
   getProfilePicture,
   updateProfile,
+  deleteProfilePicture,
   updatePassword,
   getPrivacy,
   updatePrivacy,

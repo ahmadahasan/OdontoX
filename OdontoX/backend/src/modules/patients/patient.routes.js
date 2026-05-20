@@ -15,6 +15,8 @@ const {
   getMyClinicMessagesHandler,
   sendMyClinicConversationMessageHandler,
   sendMyClinicMessageHandler,
+  requestXrayReviewHandler,
+  getMyXrayReviewRequestHandler,
   getMyMedicationSchedulesHandler,
   createMyMedicationScheduleHandler,
   deleteMyMedicationScheduleHandler,
@@ -33,6 +35,8 @@ router.post("/me/clinic-conversations/:sessionId/messages", authMiddleware, send
 router.get("/me/clinic-conversation", authMiddleware, getMyClinicConversationHandler);
 router.get("/me/clinic-conversation/messages", authMiddleware, getMyClinicMessagesHandler);
 router.post("/me/clinic-conversation/messages", authMiddleware, sendMyClinicMessageHandler);
+router.get("/me/xrays/:xrayId/review-request", authMiddleware, roleMiddleware("patient"), getMyXrayReviewRequestHandler);
+router.post("/me/xrays/:xrayId/review-requests", authMiddleware, roleMiddleware("patient"), requestXrayReviewHandler);
 router.get("/me/medication-schedules", authMiddleware, getMyMedicationSchedulesHandler);
 router.post("/me/medication-schedules", authMiddleware, createMyMedicationScheduleHandler);
 router.delete("/me/medication-schedules/:scheduleId", authMiddleware, deleteMyMedicationScheduleHandler);

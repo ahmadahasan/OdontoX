@@ -1,12 +1,41 @@
-import { useEffect, useState } from 'react';
-import { User, Save, Link as LinkIcon } from 'lucide-react';
+import { ChangeEvent, useEffect, useState } from 'react';
+import { Save, Link as LinkIcon, Trash2, Upload } from 'lucide-react';
 import { mockApi, DentistProfile } from '../services/mockApi';
+import { toApiUrl } from '../../../app/lib/api';
+
+function initialsForName(name?: string | null) {
+  const parts = String(name || 'Dentist')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return (parts[0]?.[0] || 'D').toUpperCase() + (parts[1]?.[0] || '').toUpperCase();
+}
+
+function ProfileAvatar({ profile, sizeClass = 'size-24' }: { profile: DentistProfile; sizeClass?: string }) {
+  if (profile.profilePictureUrl) {
+    return (
+      <img
+        src={toApiUrl(profile.profilePictureUrl)}
+        alt={profile.name || 'Dentist'}
+        className={`${sizeClass} rounded-full object-cover`}
+      />
+    );
+  }
+
+  return (
+    <div className={`${sizeClass} flex items-center justify-center rounded-full bg-white/15 text-2xl font-bold text-white`}>
+      {initialsForName(profile.name)}
+    </div>
+  );
+}
 
 export function Profile() {
   const [profile, setProfile] = useState<DentistProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [pictureSaving, setPictureSaving] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     mockApi.getProfile().then((data) => {
@@ -18,24 +47,67 @@ export function Profile() {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
+    setError('');
 
-    const updatedProfile = await mockApi.updateProfile({
-      name: formData.get('name') as string,
-      email: formData.get('email') as string,
-      specialty: formData.get('specialty') as string,
-      licenseNumber: formData.get('licenseNumber') as string,
-      phone: formData.get('phone') as string,
-      clinicName: formData.get('clinicName') as string || undefined,
-      bio: formData.get('bio') as string || undefined,
-      linkedinUrl: formData.get('linkedinUrl') as string || undefined,
-      facebookUrl: formData.get('facebookUrl') as string || undefined,
-      instagramUrl: formData.get('instagramUrl') as string || undefined,
-    });
+    try {
+      const updatedProfile = await mockApi.updateProfile({
+        name: formData.get('name') as string,
+        email: formData.get('email') as string,
+        specialty: formData.get('specialty') as string,
+        licenseNumber: formData.get('licenseNumber') as string,
+        phone: formData.get('phone') as string,
+        clinicName: formData.get('clinicName') as string || undefined,
+        bio: formData.get('bio') as string || undefined,
+        linkedinUrl: formData.get('linkedinUrl') as string || undefined,
+        facebookUrl: formData.get('facebookUrl') as string || undefined,
+        instagramUrl: formData.get('instagramUrl') as string || undefined,
+      });
 
-    setProfile(updatedProfile);
-    setEditing(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+      setProfile(updatedProfile);
+      setEditing(false);
+      setSaved(true);
+      window.dispatchEvent(new Event('odontox:profile-updated'));
+      setTimeout(() => setSaved(false), 3000);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Failed to update profile.');
+    }
+  };
+
+  const handlePictureUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setPictureSaving(true);
+    setError('');
+
+    try {
+      const updatedProfile = await mockApi.uploadProfilePicture(file);
+      setProfile(updatedProfile);
+      window.dispatchEvent(new Event('odontox:profile-updated'));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Failed to upload profile picture.');
+    } finally {
+      setPictureSaving(false);
+    }
+  };
+
+  const handlePictureDelete = async () => {
+    if (!profile?.profilePictureUrl) return;
+    if (!window.confirm('Remove your profile picture?')) return;
+
+    setPictureSaving(true);
+    setError('');
+
+    try {
+      const updatedProfile = await mockApi.deleteProfilePicture();
+      setProfile(updatedProfile);
+      window.dispatchEvent(new Event('odontox:profile-updated'));
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Failed to delete profile picture.');
+    } finally {
+      setPictureSaving(false);
+    }
   };
 
   if (loading || !profile) {
@@ -66,12 +138,16 @@ export function Profile() {
         </div>
       )}
 
+      {error && (
+        <div className="mb-6 bg-red-500/20 border border-red-500/50 rounded-lg p-4 text-red-200">
+          {error}
+        </div>
+      )}
+
       {!editing ? (
         <div className="bg-[rgba(217,217,217,0.32)] border border-white rounded-[18px] p-8">
           <div className="flex items-start gap-6 mb-8">
-            <div className="bg-white/20 rounded-full p-6">
-              <User className="text-white" size={48} />
-            </div>
+            <ProfileAvatar profile={profile} sizeClass="size-24" />
             <div className="flex-1">
               <h2 className="font-['Inter:Bold',sans-serif] text-[28px] text-white mb-2">{profile.name}</h2>
               <p className="text-white/70 text-[18px] mb-1">{profile.specialty}</p>
@@ -123,6 +199,36 @@ export function Profile() {
       ) : (
         <form onSubmit={handleSubmit} className="bg-[rgba(217,217,217,0.32)] border border-white rounded-[18px] p-8">
           <div className="space-y-6">
+            <section className="flex flex-wrap items-center gap-5 border-b border-white/20 pb-6">
+              <ProfileAvatar profile={profile} sizeClass="size-24" />
+              <div>
+                <p className="text-white text-[16px] font-semibold mb-2">Profile picture</p>
+                <div className="flex flex-wrap gap-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black transition hover:bg-white/90">
+                    <Upload size={16} />
+                    {pictureSaving ? 'Uploading...' : 'Upload image'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={pictureSaving}
+                      onChange={handlePictureUpload}
+                    />
+                  </label>
+                  {profile.profilePictureUrl ? (
+                    <button
+                      type="button"
+                      onClick={handlePictureDelete}
+                      disabled={pictureSaving}
+                      className="inline-flex items-center gap-2 rounded-lg border border-red-300/70 px-4 py-2 text-sm font-semibold text-red-100 transition hover:bg-red-500/15 disabled:opacity-50"
+                    >
+                      <Trash2 size={16} />
+                      Delete image
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </section>
             <div className="grid grid-cols-2 gap-6">
               <div>
                 <label className="block text-white mb-2 text-[14px]">Full Name</label>
