@@ -494,6 +494,8 @@ STRICT RULES:
 6. UNCERTAINTY: If unsure, recommend visiting a dentist for a proper diagnosis.
 
 7. AI DISCLAIMER: When discussing X-ray results, remind the patient that this is an AI-assisted analysis and a dentist should confirm the findings.
+
+8. TONE: Keep replies concise, calm, and conversational. Avoid robotic template endings such as "if you have any other questions..." unless the user explicitly asks to continue. Do not repeat dentist-referral wording multiple times in the same answer. Use practical patient-friendly phrasing instead of formal medical boilerplate.
 """
 
     def detect_language(text: str) -> str:
@@ -1047,6 +1049,33 @@ def _history_indicates_xray_discussed(chat_history: Optional[list[dict]]) -> boo
     )
 
 
+def _patient_finding_categories(active_findings: list[str]) -> list[str]:
+    categories: list[str] = []
+    joined = " ".join(str(item or "").lower() for item in active_findings)
+    checks = [
+        ("caries", r"\b(caries|decay|cavity)\b|تسوس"),
+        ("filling", r"\b(filling|fillings)\b|حشوه|حشوة"),
+        ("crown_bridge_implant", r"\b(crown|bridge|implant|crowns|bridges|implants)\b|تاج|جسر|زراعه|زراعة"),
+        ("root_canal", r"\b(root canal|endodontic)\b|عصب"),
+        ("impacted", r"\b(impacted|wisdom)\b|مطمور"),
+    ]
+    for category, pattern in checks:
+        if re.search(pattern, joined, re.IGNORECASE):
+            categories.append(category)
+    return categories
+
+
+def _patient_urgent_symptom_signal(text: str, chat_history: Optional[list[dict]] = None) -> bool:
+    value = f"{_normalize_semantic_text(text)} {' '.join(_patient_history_texts(chat_history, max_turns=4))}"
+    return bool(
+        re.search(
+            r"(تورم|انتفاخ|حمى|حراره|نزيف شديد|حادث|كسر|trauma|swelling|fever|bleeding|injury|broken)",
+            value,
+            re.IGNORECASE,
+        )
+    )
+
+
 def _has_patient_xray_context(xray_context: Optional[dict]) -> bool:
     if not isinstance(xray_context, dict):
         return False
@@ -1241,6 +1270,7 @@ def _build_patient_conversation_state(
                 name = str(item.get("class_name") or item.get("condition_name") or "").strip()
                 if name and name not in active_findings:
                     active_findings.append(name)
+    finding_categories = _patient_finding_categories(active_findings)
 
     has_dental_history = _has_recent_dental_conversation_context(chat_history)
     if xray_available:
@@ -1273,7 +1303,10 @@ def _build_patient_conversation_state(
         "active_findings": active_findings[:8],
         "summary": summary[:900],
         "latest_question": str(latest_question or "")[:500],
+        "response_language": _patient_chat_language(latest_question),
         "followup_intent": followup_intent,
+        "finding_categories": finding_categories,
+        "urgent_symptom_signal": _patient_urgent_symptom_signal(latest_question, chat_history),
         "findings_previously_discussed": findings_previously_discussed,
         "full_findings_requested": followup_intent == "full_explanation_request",
         "concise_answer_mode": (
@@ -1397,20 +1430,51 @@ def _resolve_patient_scope_route(
 
 
 def _patient_response_policy(conversation_state: dict[str, Any]) -> str:
+    language = conversation_state.get("response_language") or "en"
+    language_policy = (
+        "Respond in natural conversational Arabic. Keep it calm, practical, and not overly formal."
+        if language == "ar"
+        else "Respond in natural conversational English. Keep it calm, practical, and not overly formal."
+    )
+    style_policy = (
+        "Keep the answer short unless the patient asks for details. "
+        "Avoid repeated invitation closings like 'if you have more questions' / 'إذا كان لديك أي استفسارات أخرى'. "
+        "Mention seeing a dentist at most once unless there are urgent red flags. "
+        "Prefer practical phrasing such as booking a nearby appointment over formal boilerplate."
+    )
+    categories = set(conversation_state.get("finding_categories") or [])
+    urgent_signal = bool(conversation_state.get("urgent_symptom_signal"))
+    findings_guidance = ""
+    if conversation_state.get("followup_intent") == "next_steps":
+        if urgent_signal:
+            findings_guidance = (
+                "If pain is severe, swelling, fever, trauma, spreading infection signs, or trouble opening/swallowing are present, recommend prompt dental care. "
+            )
+        elif categories and categories.issubset({"filling"}):
+            findings_guidance = "If the active finding is only fillings, suggest a routine dental check and monitoring discomfort or bite changes. "
+        elif "caries" in categories:
+            findings_guidance = "If caries/tooth decay is among the active findings, suggest booking a dentist visit soon for evaluation. "
+        elif categories.intersection({"crown_bridge_implant", "root_canal"}):
+            findings_guidance = "If crowns, bridges, implants, or root canal areas are active findings, suggest checking maintenance/status with a dentist. "
+        elif "impacted" in categories:
+            findings_guidance = "If an impacted tooth is an active finding, suggest dentist review to decide whether monitoring or treatment is needed. "
+
     if not conversation_state.get("concise_answer_mode"):
         return (
             "[RESPONSE POLICY]\n"
-            "Answer the latest patient question naturally. If this is an initial X-ray explanation or the patient asks for details, explain the relevant findings clearly.\n"
+            f"{language_policy} Answer the latest patient question naturally. If this is an initial X-ray explanation or the patient asks for details, explain the relevant findings clearly. "
+            f"{style_policy}\n"
         )
 
     intent = conversation_state.get("followup_intent") or "general_followup"
     policies = {
         "severity_concern": (
             "The patient is asking whether the situation is serious. Give a short, reassuring but cautious answer. "
-            "Do not list all findings again. Mention only the relevant concern at a high level and advise dentist follow-up for confirmation."
+            "Do not list all findings again. Mention only the relevant concern at a high level and give one practical follow-up step."
         ),
         "next_steps": (
             "The patient is asking what to do next. Give concise practical next steps. "
+            f"{findings_guidance}"
             "Do not repeat detailed findings or counts. Do not recommend medications."
         ),
         "urgency": (
@@ -1432,9 +1496,29 @@ def _patient_response_policy(conversation_state: dict[str, Any]) -> str:
     )
     return (
         "[RESPONSE POLICY]\n"
+        f"{language_policy} "
         f"{instruction}\n"
         "Because findings were already discussed, avoid re-dumping all findings, total counts, and repeated disclaimers. "
-        "Use the AI-assisted disclaimer only if uncertainty/image interpretation is central to this answer.\n"
+        "Use the AI-assisted disclaimer only if uncertainty/image interpretation is central to this answer. "
+        f"{style_policy}\n"
+    )
+
+
+def _log_patient_response_quality(
+    *,
+    final_route: str,
+    conversation_state: Optional[dict[str, Any]],
+    language: str,
+    response_text: str,
+) -> None:
+    state = conversation_state or {}
+    logger.info(
+        "patient response quality final_route=%s followup_intent=%s concise_answer_mode=%s language=%s response_length=%s",
+        final_route,
+        state.get("followup_intent", "n/a"),
+        bool(state.get("concise_answer_mode", False)),
+        language,
+        len(response_text or ""),
     )
 
 
@@ -1539,13 +1623,20 @@ def chat_rag(payload: ChatRagRequest) -> dict[str, Any]:
     user_input = payload.query
     precheck_lang = _patient_chat_language(user_input)
     if _is_patient_medication_request(user_input):
+        reply = _patient_medication_refusal(precheck_lang)
         logger.info(
             "patient chat scope route=medication_guard stream=false lang=%s xray_context=%s",
             precheck_lang,
             _has_patient_xray_context(payload.xray_context),
         )
+        _log_patient_response_quality(
+            final_route="medication_guard",
+            conversation_state=None,
+            language=precheck_lang,
+            response_text=reply,
+        )
         return {
-            "response": _patient_medication_refusal(precheck_lang),
+            "response": reply,
             "is_dental": True,
             "is_medication_blocked": True,
         }
@@ -1555,6 +1646,12 @@ def chat_rag(payload: ChatRagRequest) -> dict[str, Any]:
             "patient chat scope route=greeting stream=false lang=%s history_len=%s",
             precheck_lang,
             len(payload.chat_history) if isinstance(payload.chat_history, list) else 0,
+        )
+        _log_patient_response_quality(
+            final_route="dental_rag",
+            conversation_state=None,
+            language=precheck_lang,
+            response_text=greeting_reply,
         )
         return {
             "response": greeting_reply,
@@ -1568,8 +1665,15 @@ def chat_rag(payload: ChatRagRequest) -> dict[str, Any]:
         stream=False,
     )
     if final_route == "medication_guard":
+        reply = _patient_medication_refusal(precheck_lang)
+        _log_patient_response_quality(
+            final_route=final_route,
+            conversation_state=conversation_state,
+            language=precheck_lang,
+            response_text=reply,
+        )
         return {
-            "response": _patient_medication_refusal(precheck_lang),
+            "response": reply,
             "is_dental": True,
             "is_medication_blocked": True,
         }
@@ -1588,8 +1692,15 @@ def chat_rag(payload: ChatRagRequest) -> dict[str, Any]:
             precheck["has_dental_conversation_context"],
             precheck["followup_context_influenced"],
         )
+        reply = _patient_out_of_scope_reply(precheck_lang)
+        _log_patient_response_quality(
+            final_route=final_route,
+            conversation_state=conversation_state,
+            language=precheck_lang,
+            response_text=reply,
+        )
         return {
-            "response": _patient_out_of_scope_reply(precheck_lang),
+            "response": reply,
             "is_dental": False,
             "is_medication_blocked": False,
         }
@@ -1714,6 +1825,12 @@ def chat_rag(payload: ChatRagRequest) -> dict[str, Any]:
     # Apply medication filter
     lang = detect_language(output)
     final_output = _sanitize_patient_rag_response(remove_medication_from_response(output, lang), lang)
+    _log_patient_response_quality(
+        final_route=final_route,
+        conversation_state=conversation_state,
+        language=lang,
+        response_text=final_output,
+    )
 
     return {
         "response": final_output,
@@ -1729,13 +1846,20 @@ def chat_rag_stream(payload: ChatRagRequest) -> StreamingResponse:
     user_input = payload.query
     precheck_lang = _patient_chat_language(user_input)
     if _is_patient_medication_request(user_input):
+        reply = _patient_medication_refusal(precheck_lang)
         logger.info(
             "patient chat scope route=medication_guard stream=true lang=%s xray_context=%s",
             precheck_lang,
             _has_patient_xray_context(payload.xray_context),
         )
+        _log_patient_response_quality(
+            final_route="medication_guard",
+            conversation_state=None,
+            language=precheck_lang,
+            response_text=reply,
+        )
         return StreamingResponse(
-            _single_event(_patient_medication_refusal(precheck_lang)),
+            _single_event(reply),
             media_type="text/event-stream",
         )
     greeting_reply = _patient_greeting_or_smalltalk_reply(user_input)
@@ -1744,6 +1868,12 @@ def chat_rag_stream(payload: ChatRagRequest) -> StreamingResponse:
             "patient chat scope route=greeting stream=true lang=%s history_len=%s",
             precheck_lang,
             len(payload.chat_history) if isinstance(payload.chat_history, list) else 0,
+        )
+        _log_patient_response_quality(
+            final_route="dental_rag",
+            conversation_state=None,
+            language=precheck_lang,
+            response_text=greeting_reply,
         )
         return StreamingResponse(
             _single_event(greeting_reply),
@@ -1756,8 +1886,15 @@ def chat_rag_stream(payload: ChatRagRequest) -> StreamingResponse:
         stream=True,
     )
     if final_route == "medication_guard":
+        reply = _patient_medication_refusal(precheck_lang)
+        _log_patient_response_quality(
+            final_route=final_route,
+            conversation_state=conversation_state,
+            language=precheck_lang,
+            response_text=reply,
+        )
         return StreamingResponse(
-            _single_event(_patient_medication_refusal(precheck_lang)),
+            _single_event(reply),
             media_type="text/event-stream",
         )
     if final_route == "refuse_unrelated":
@@ -1775,8 +1912,15 @@ def chat_rag_stream(payload: ChatRagRequest) -> StreamingResponse:
             precheck["has_dental_conversation_context"],
             precheck["followup_context_influenced"],
         )
+        reply = _patient_out_of_scope_reply(precheck_lang)
+        _log_patient_response_quality(
+            final_route=final_route,
+            conversation_state=conversation_state,
+            language=precheck_lang,
+            response_text=reply,
+        )
         return StreamingResponse(
-            _single_event(_patient_out_of_scope_reply(precheck_lang)),
+            _single_event(reply),
             media_type="text/event-stream",
         )
     logger.info(
@@ -1879,6 +2023,12 @@ def chat_rag_stream(payload: ChatRagRequest) -> StreamingResponse:
                 output += str(chunk.content)
         lang = detect_language(output)
         final_output = _sanitize_patient_rag_response(remove_medication_from_response(output, lang), lang)
+        _log_patient_response_quality(
+            final_route=final_route,
+            conversation_state=conversation_state,
+            language=lang,
+            response_text=final_output,
+        )
         escaped = final_output.replace("\n", "\\n")
         yield f"data: {escaped}\n\n"
         yield "data: [DONE]\n\n"
