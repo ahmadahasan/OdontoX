@@ -30,6 +30,7 @@ build/
 *.onnx
 wandb/
 huggingface/
+!Rag_Model/Rag_Model/models/.gitkeep
 
 # DB
 *.db
