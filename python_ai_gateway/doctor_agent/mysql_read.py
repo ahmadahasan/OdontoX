@@ -645,10 +645,25 @@ def get_doctor_profile_mysql(doctor_id: int) -> dict | None:
         row = session.execute(text("""
             SELECT u.id, u.full_name, d.specialization, d.bio,
                    c.id AS clinic_id, c.name AS clinic_name,
-                   u.profile_image_url
+                   u.profile_image_url,
+                   CASE WHEN c.id IS NOT NULL THEN c.address_label ELSE d.address_label END AS effective_address_label,
+                   dr.rating_average AS doctor_rating_average,
+                   dr.rating_count AS doctor_rating_count,
+                   cr.rating_average AS clinic_rating_average,
+                   cr.rating_count AS clinic_rating_count
             FROM users u
             JOIN dentists d ON d.user_id = u.id
             LEFT JOIN clinics c ON c.id = d.clinic_id
+            LEFT JOIN (
+                SELECT dentist_id, ROUND(AVG(rating), 2) AS rating_average, COUNT(*) AS rating_count
+                FROM doctor_ratings
+                GROUP BY dentist_id
+            ) dr ON dr.dentist_id = u.id
+            LEFT JOIN (
+                SELECT clinic_id, ROUND(AVG(rating), 2) AS rating_average, COUNT(*) AS rating_count
+                FROM clinic_ratings
+                GROUP BY clinic_id
+            ) cr ON cr.clinic_id = c.id
             WHERE u.id = :did AND u.role_id = :role AND u.is_active = 1
         """), {"did": doctor_id, "role": ROLE_DENTIST}).fetchone()
 
@@ -701,8 +716,17 @@ def get_doctor_profile_mysql(doctor_id: int) -> dict | None:
             "full_name": row[1],
             "specialty": row[2] or "General Dentistry",
             "biography": row[3] or "",
-            "clinic": {"id": row[4], "name": row[5]} if row[4] else None,
+            "clinic": {
+                "id": row[4],
+                "name": row[5],
+                "address_label": row[7] or None,
+                "rating_average": float(row[10]) if row[10] is not None else None,
+                "rating_count": int(row[11] or 0),
+            } if row[4] else None,
             "profile_image_url": row[6] or None,
+            "address_label": row[7] or None,
+            "rating_average": float(row[8]) if row[8] is not None else None,
+            "rating_count": int(row[9] or 0),
             "weekly_schedule": weekly_schedule,
         }
 

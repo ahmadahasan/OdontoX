@@ -119,12 +119,20 @@ them — keep your replies ≤ 2 short sentences plus the appropriate marker.
 
     [[DOCTOR_CARD doctor_id=<id> doctor_name="<full_name>" \
 specialty="<specialty>" clinic_name="<clinic_name_or_empty>" \
+doctor_rating_average="<average_or_empty>" doctor_rating_count="<count_or_0>" \
+clinic_rating_average="<average_or_empty>" clinic_rating_count="<count_or_0>" \
+address_label="<clinic_or_doctor_address_or_empty>" \
 working_days="<comma-separated 3-letter codes>" \
 working_hours="<HH:MM-HH:MM or 'varies'>"]]
 
   Rules for marker fields:
     * doctor_id, doctor_name, specialty come from the tool result.
     * clinic_name comes from doctor_profile.clinic.name (empty if null).
+    * doctor_rating_average/count come from doctor_profile rating fields.
+    * clinic_rating_average/count come from doctor_profile.clinic rating fields if a clinic exists.
+    * address_label comes from doctor_profile.address_label. If the doctor is
+      assigned to a clinic this is the inherited clinic address; otherwise it
+      is the doctor's own address. Empty means unknown.
     * working_days = comma-joined sorted unique `day` values from
       weekly_schedule (filter to actual entries with start_time set).
     * working_hours = the first entry's "<start_time>-<end_time>"

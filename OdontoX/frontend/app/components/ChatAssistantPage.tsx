@@ -1041,6 +1041,11 @@ type DoctorCardContext = {
   doctorName: string;
   specialty?: string;
   clinicName?: string;
+  doctorRatingAverage?: number | null;
+  doctorRatingCount?: number | null;
+  clinicRatingAverage?: number | null;
+  clinicRatingCount?: number | null;
+  addressLabel?: string;
   workingDays: string[]; // lowercase 3-letter codes, e.g. ["mon","wed","fri"]
   workingHours?: string; // "HH:MM-HH:MM" or "varies"
 };
@@ -1092,6 +1097,12 @@ function _parseWorkingDays(raw: string | undefined): string[] {
     .filter((s) => (SCHEDULE_DOW_CODES as readonly string[]).includes(s));
 }
 
+function _parseOptionalNumber(raw: string | undefined): number | null {
+  if (typeof raw === "undefined" || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
 // Strip both marker types out of the reply text in a single pass and
 // return the parsed contexts. The agent is expected to emit at most one
 // of each per turn; if multiple are present we keep the first occurrence.
@@ -1114,6 +1125,11 @@ function extractSchedulingMarkers(text: string): {
         doctorName: attrs.doctor_name || "",
         specialty: attrs.specialty || undefined,
         clinicName: attrs.clinic_name || undefined,
+        doctorRatingAverage: _parseOptionalNumber(attrs.doctor_rating_average),
+        doctorRatingCount: _parseOptionalNumber(attrs.doctor_rating_count),
+        clinicRatingAverage: _parseOptionalNumber(attrs.clinic_rating_average),
+        clinicRatingCount: _parseOptionalNumber(attrs.clinic_rating_count),
+        addressLabel: attrs.address_label || undefined,
         workingDays: _parseWorkingDays(attrs.working_days),
         workingHours: attrs.working_hours || undefined,
       };
@@ -1175,6 +1191,16 @@ function DoctorCard({
     )
     .map((d) => DOW_LABEL_EN[d] || d)
     .join(", ");
+  const doctorRatingCount = Number(card.doctorRatingCount || 0);
+  const clinicRatingCount = Number(card.clinicRatingCount || 0);
+  const doctorRatingText =
+    card.doctorRatingAverage != null && doctorRatingCount > 0
+      ? `${card.doctorRatingAverage.toFixed(1)} / 5 (${doctorRatingCount} review${doctorRatingCount === 1 ? "" : "s"})`
+      : "No ratings yet";
+  const clinicRatingText =
+    card.clinicRatingAverage != null && clinicRatingCount > 0
+      ? `${card.clinicRatingAverage.toFixed(1)} / 5 (${clinicRatingCount} review${clinicRatingCount === 1 ? "" : "s"})`
+      : "No ratings yet";
 
   return (
     <div className="w-full max-w-[640px] rounded-[24px] border border-white/25 bg-white/5 p-5">
@@ -1199,9 +1225,25 @@ function DoctorCard({
             <p className="mt-0.5 text-[12px] text-white/70">{card.specialty}</p>
           ) : null}
           {card.clinicName ? (
-            <p className="mt-1 text-[11px] text-white/55">📍 {card.clinicName}</p>
+            <p className="mt-1 text-[11px] text-white/55">{card.clinicName}</p>
           ) : null}
         </div>
+      </div>
+
+      <div className="mt-4 grid gap-2 text-[11px] text-white/65 sm:grid-cols-2">
+        <div className="rounded-2xl border border-white/12 bg-black/15 px-3 py-2">
+          <p className="text-white/45">Doctor rating</p>
+          <p className="mt-1 font-semibold text-white/88">★ {doctorRatingText}</p>
+        </div>
+        <div className="rounded-2xl border border-white/12 bg-black/15 px-3 py-2">
+          <p className="text-white/45">Clinic rating</p>
+          <p className="mt-1 font-semibold text-white/88">★ {clinicRatingText}</p>
+        </div>
+      </div>
+
+      <div className="mt-3 rounded-2xl border border-white/12 bg-black/15 px-3 py-2 text-[11px] text-white/65">
+        <p className="text-white/45">Location</p>
+        <p className="mt-1 text-white/85">{card.addressLabel || "Location not listed"}</p>
       </div>
 
       {(dayList || card.workingHours) ? (

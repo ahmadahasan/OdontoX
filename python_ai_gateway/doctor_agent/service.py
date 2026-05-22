@@ -139,16 +139,25 @@ def get_doctor_profile(session: Session, doctor_id: int) -> dict | None:
                     "id": rule.clinic.id,
                     "name": rule.clinic.name,
                     "address": rule.clinic.address,
+                    "address_label": rule.clinic.address,
                     "location_url": rule.clinic.location_url,
+                    "rating_average": None,
+                    "rating_count": 0,
                 },
             }
         )
+
+    first_clinic = weekly_schedule[0]["clinic"] if weekly_schedule else None
 
     return {
         "id": doctor.id,
         "full_name": doctor.full_name,
         "specialty": doctor.specialty,
         "biography": doctor.biography,
+        "address_label": first_clinic["address_label"] if first_clinic else None,
+        "rating_average": None,
+        "rating_count": 0,
+        "clinic": first_clinic,
         "weekly_schedule": weekly_schedule,
     }
 
