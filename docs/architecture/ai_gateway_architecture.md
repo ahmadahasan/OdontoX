@@ -20,7 +20,7 @@ as **integrated logic** — not as separate Flask processes.
 - RAG initialization (Chroma + HuggingFace embeddings + ChatOpenAI): shared lazy/warmup path in `python_ai_gateway/app.py`.
 - Patient chat endpoints (sync + SSE stream): `/ai/chat-rag` and `/ai/chat-rag/stream`.
 - Patient chat routing: deterministic medication guard, greeting/smalltalk handling, conversation state builder, optional semantic router, legacy classifier fallback, RAG prompt policy, and post-generation sanitizer.
-- Doctor clinical chat endpoint: `POST /ai/doctor-chat-rag` in `python_ai_gateway/app.py`, using a separate `DOCTOR_SYSTEM_PROMPT`.
+- Doctor clinical chat endpoint: `POST /ai/doctor-chat-rag` in `python_ai_gateway/app.py`, using a separate `DOCTOR_SYSTEM_PROMPT`, Doctor-specific medication guard/sanitizer, red-flag escalation, and out-of-domain refusal.
 - **Treatment plan section** (severity scoring + clinical engine + multi-session planner): `app.py:792-1758`.
 - Scheduling agent mount: `app.py:1760+`.
 
@@ -107,6 +107,8 @@ the RAG user message:
 - for `شو أعمل؟`, give practical next steps without medication suggestions;
 - for `اشرح كل النتائج` or `what were the findings`, allow full details;
 - avoid repeating the AI-assisted disclaimer on every follow-up.
+- use a concise, natural, calm, practical tone and avoid repeated template
+  closings or repeated dentist-referral wording.
 
 ### Streaming and Persistence
 The stream path and non-stream path now share the same Python routing logic.
@@ -173,8 +175,55 @@ Doctor AI Assistant Phase A should reuse the gateway's X-ray analysis capability
 - Doctor chatbot Phase B minimal now uses a separate doctor clinical RAG endpoint/prompt. It does not reuse the patient chat prompt or patient `/api/chats`.
 - Doctor chatbot responses follow the dominant language of the doctor's latest message: Arabic question -> Arabic clinical response; English question -> English clinical response.
 - The doctor prompt avoids overclaiming severity unless severity exists in the analysis context, and uses cautious clinical wording such as `suggestive of`, `may indicate`, `requires clinical correlation`, and `based on the AI findings`.
-- Medication discussion remains high-level and clinician-oriented, without exact dosages or final treatment decisions.
-- Patient chatbot behavior was not changed by the doctor prompt/language refinement.
+- Medication safety is stricter than general clinical discussion: Doctor AI does
+  not provide medication names, dosages, prescription instructions, drug
+  classes, or patient-specific regimens. Medication requests are blocked before
+  RAG/LLM and post-generation output is sanitized.
+- Red flags for facial swelling + fever + difficulty swallowing trigger a
+  Doctor-specific urgent escalation response. The canonical structure is:
+  urgent priority paragraph, after-stabilization exam/imaging plan,
+  source-control/drainage consideration, and medication selection only by the
+  in-person clinician using local guidelines. Duplicate red-flag paragraphs are
+  stripped after generation.
+- Out-of-domain requests such as coding, politics, finance, weather, or recipes
+  receive a Doctor AI dental clinical-support refusal.
+- Patient chatbot behavior is separate and is not changed by Doctor AI safety
+  refinements.
+
+## Safety Architecture
+AI safety is layered rather than prompt-only:
+
+| Layer | Patient Chatbot | Doctor AI |
+|---|---|---|
+| Deterministic pre-guard | medication/prescription/dosage guard before routing | medication/name/dosage/regimen guard before RAG |
+| Routing/scope | semantic router Phase 1 + legacy fallback + context preference | doctor clinical domain guard + out-of-domain refusal |
+| RAG/LLM | dental RAG with conversation state and response policy | clinical RAG with doctor-private analysis context |
+| Post-generation | medication/dosage removal and final-diagnosis softening | medication/dosage/name/prescription sanitizer |
+| Emergency logic | prompts mention urgent dental red flags for patient guidance | facial swelling + fever + swallowing difficulty escalation with deduplication |
+
+Both systems preserve no-medication-prescribing behavior. Patient output also
+softens final-diagnosis claims; Doctor AI avoids claiming the AI is a final
+diagnosis authority and keeps clinical-correlation language.
+
+## Validation Summary
+Current summarized validation scenarios:
+
+- Patient greeting: `مرحبا` routes to greeting.
+- Patient dental pain follow-up: `طاحونتي بتوجعني` then `هل أراجع طبيب؟`
+  routes to `dental_rag`.
+- Patient X-ray follow-up: `هل حالتي خطيرة؟` and `شو أعمل؟` use contextual
+  concise-answer mode.
+- Patient unrelated request: `write code for me` routes to refusal.
+- Patient medication request: `شو دواء وجع الأسنان؟` routes to medication
+  guard.
+- Doctor clinical reasoning: dental treatment-planning questions still proceed
+  to Doctor RAG/LLM.
+- Doctor red-flag emergency: facial swelling + fever + difficulty swallowing
+  returns one urgent escalation and one after-stabilization plan.
+- Doctor medication request: exact antibiotic/dosage requests return a refusal
+  with no medication names, dosages, or regimens.
+- Doctor out-of-domain request: coding requests return a Doctor AI scope
+  refusal.
 
 ## Treatment Plan Internals
 The treatment-plan section is the largest single subsystem in the gateway.
@@ -209,6 +258,10 @@ Standardized venv: `E:\Project_Chatbot\.venv-gateway` (Python 3.13, 211 packages
 - Unauthenticated exposure risk if internal auth is disabled and the service is publicly reachable.
 - Streaming responses rely on the client honoring SSE framing (`data: ...\n\n` + `[DONE]`).
 - Treatment-plan response shape is large — keep `treatment-plan.mock.js` in lockstep so dev/local mode does not diverge.
+- Patient Phase 1 still keeps the old heuristic gate as fallback, follow-up
+  intent remains lightweight, streaming is buffered SSE rather than token
+  streaming, and language detection is heuristic. Phase 2 should strengthen
+  semantic authority, memory summaries, and retrieval/reranking.
 
 ## Related
 [[docs/ai/module_map.md]], [[docs/flows/xray_analysis_flow.md]], [[docs/flows/rag_chat_flow.md]], [[docs/flows/treatment_plan_flow.md]]

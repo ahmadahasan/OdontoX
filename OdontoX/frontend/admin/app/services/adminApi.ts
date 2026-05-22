@@ -20,6 +20,12 @@ export type Clinic = {
   linkedinUrl?: string;
   facebookUrl?: string;
   instagramUrl?: string;
+  addressLabel?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  googlePlaceId?: string;
+  ratingAverage?: number | null;
+  ratingCount?: number;
   doctorCount: number;
   patientCount: number;
 };
@@ -106,6 +112,10 @@ export type AdminDentist = {
   linkedinUrl?: string;
   facebookUrl?: string;
   instagramUrl?: string;
+  addressLabel?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  googlePlaceId?: string;
 };
 
 export type DoctorAiFeedbackItem = {
@@ -184,12 +194,26 @@ export const toScheduleDayCode = (value: string): ScheduleDayOfWeek => {
 export type AdminUser = {
   id: number;
   role_id: number;
-  role_name: "patient" | "dentist" | "admin" | string;
+  role?: "patient" | "dentist" | "admin" | string | null;
+  role_name?: "patient" | "dentist" | "admin" | string;
   full_name: string;
   email: string;
   phone: string | null;
   is_active: number | boolean;
   created_at: string | null;
+  dentist_profile?: {
+    user_id: number;
+    clinic_id: number | null;
+    license_number: string;
+    specialization: string | null;
+    bio: string | null;
+    address_label: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    google_place_id: string | null;
+    rating_average?: number | null;
+    rating_count?: number;
+  } | null;
 };
 
 export const adminApi = {
@@ -250,11 +274,34 @@ export const adminApi = {
     password?: string;
     phone?: string;
     license_number?: string;
+    specialization?: string;
     clinic_id?: number | string;
+    bio?: string | null;
+    address_label?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    google_place_id?: string | null;
   }) =>
     unwrap<any>(
       apiRequest("/admin/users", {
         method: "POST",
+        token: token(),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    ),
+
+  updateUser: (
+    userId: number | string,
+    payload: {
+      full_name?: string;
+      email?: string;
+      phone?: string | null;
+    },
+  ) =>
+    unwrap<any>(
+      apiRequest(`/admin/users/${userId}`, {
+        method: "PATCH",
         token: token(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -274,7 +321,16 @@ export const adminApi = {
   // ── Clinics ──────────────────────────────────────────────────────────
   updateClinic: (
     clinicId: number | string,
-    payload: { name?: string; linkedin_url?: string | null; facebook_url?: string | null; instagram_url?: string | null },
+    payload: {
+      name?: string;
+      linkedin_url?: string | null;
+      facebook_url?: string | null;
+      instagram_url?: string | null;
+      address_label?: string | null;
+      latitude?: number | null;
+      longitude?: number | null;
+      google_place_id?: string | null;
+    },
   ) =>
     unwrap<any>(
       apiRequest(`/clinics/${clinicId}`, {
@@ -314,6 +370,10 @@ export const adminApi = {
       linkedin_url?: string | null;
       facebook_url?: string | null;
       instagram_url?: string | null;
+      address_label?: string | null;
+      latitude?: number | null;
+      longitude?: number | null;
+      google_place_id?: string | null;
     },
   ) =>
     unwrap<any>(
@@ -384,6 +444,12 @@ export const adminApi = {
           linkedinUrl: clinic.linkedin_url || "",
           facebookUrl: clinic.facebook_url || "",
           instagramUrl: clinic.instagram_url || "",
+          addressLabel: clinic.address_label || "",
+          latitude: clinic.latitude == null ? null : Number(clinic.latitude),
+          longitude: clinic.longitude == null ? null : Number(clinic.longitude),
+          googlePlaceId: clinic.google_place_id || "",
+          ratingAverage: clinic.rating_average == null ? null : Number(clinic.rating_average),
+          ratingCount: Number(clinic.rating_count || 0),
           doctorCount: dentists.length,
           patientCount: patients.length,
         };
@@ -391,7 +457,17 @@ export const adminApi = {
     );
   },
 
-  createClinic: (clinic: { name: string; phone: string; linkedinUrl?: string; facebookUrl?: string; instagramUrl?: string }) =>
+  createClinic: (clinic: {
+    name: string;
+    phone: string;
+    linkedinUrl?: string;
+    facebookUrl?: string;
+    instagramUrl?: string;
+    address_label?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    google_place_id?: string | null;
+  }) =>
     unwrap<any>(
       apiRequest("/clinics", {
         method: "POST",
@@ -403,6 +479,10 @@ export const adminApi = {
           linkedin_url: clinic.linkedinUrl || null,
           facebook_url: clinic.facebookUrl || null,
           instagram_url: clinic.instagramUrl || null,
+          address_label: clinic.address_label || null,
+          latitude: clinic.latitude ?? null,
+          longitude: clinic.longitude ?? null,
+          google_place_id: clinic.google_place_id || null,
         }),
       }),
     ),
@@ -425,6 +505,10 @@ export const adminApi = {
         linkedinUrl: row.linkedin_url || "",
         facebookUrl: row.facebook_url || "",
         instagramUrl: row.instagram_url || "",
+        addressLabel: row.address_label || "",
+        latitude: row.latitude == null ? null : Number(row.latitude),
+        longitude: row.longitude == null ? null : Number(row.longitude),
+        googlePlaceId: row.google_place_id || "",
       })),
     ),
 
@@ -444,6 +528,10 @@ export const adminApi = {
         linkedinUrl: row.linkedin_url || "",
         facebookUrl: row.facebook_url || "",
         instagramUrl: row.instagram_url || "",
+        addressLabel: row.address_label || "",
+        latitude: row.latitude == null ? null : Number(row.latitude),
+        longitude: row.longitude == null ? null : Number(row.longitude),
+        googlePlaceId: row.google_place_id || "",
       })),
     ),
 
@@ -468,6 +556,10 @@ export const adminApi = {
     linkedin_url?: string;
     facebook_url?: string;
     instagram_url?: string;
+    address_label?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    google_place_id?: string | null;
   }) =>
     unwrap<any>(
       apiRequest("/admin/users", {

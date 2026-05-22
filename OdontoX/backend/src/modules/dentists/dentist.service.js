@@ -1,27 +1,45 @@
 const ApiError = require("../../utils/ApiError");
 const crypto = require("crypto");
 const { Clinic, Dentist, Patient, User } = require("../../models");
+const { emptyAggregate, getDoctorRatingAggregates } = require("../../services/rating-aggregates.service");
 const { hashPassword } = require("../../utils/hash");
 const { generateToken } = require("../../utils/token");
 
-const mapDentist = (dentist) => ({
-  user_id: Number(dentist.user_id),
-  clinic_id: dentist.clinic_id ? Number(dentist.clinic_id) : null,
-  license_number: dentist.license_number,
-  specialization: dentist.specialization,
-  bio: dentist.bio,
-  linkedin_url: dentist.linkedin_url,
-  facebook_url: dentist.facebook_url,
-  instagram_url: dentist.instagram_url,
-  invitation_sent_at: dentist.invitation_sent_at,
-  onboarding_completed_at: dentist.onboarding_completed_at,
-  clinic_name: dentist.clinic?.name || null,
-  full_name: dentist.user?.full_name || null,
-  email: dentist.user?.email || null,
-  phone: dentist.user?.phone || null,
-  created_at: dentist.user?.created_at || null,
-  updated_at: dentist.user?.updated_at || null,
-});
+const toCoordinate = (value) => (value === null || typeof value === "undefined" ? null : Number(value));
+const dentistLocation = (dentist) => {
+  const source = dentist.clinic_id && dentist.clinic ? dentist.clinic : dentist;
+  return {
+    address_label: source.address_label || null,
+    latitude: toCoordinate(source.latitude),
+    longitude: toCoordinate(source.longitude),
+    google_place_id: source.google_place_id || null,
+  };
+};
+
+const mapDentist = (dentist, rating = emptyAggregate()) => {
+  const location = dentistLocation(dentist);
+  return {
+    user_id: Number(dentist.user_id),
+    clinic_id: dentist.clinic_id ? Number(dentist.clinic_id) : null,
+    license_number: dentist.license_number,
+    specialization: dentist.specialization,
+    bio: dentist.bio,
+    linkedin_url: dentist.linkedin_url,
+    facebook_url: dentist.facebook_url,
+    instagram_url: dentist.instagram_url,
+    ...location,
+    rating_average: rating.rating_average,
+    rating_count: rating.rating_count,
+    invitation_sent_at: dentist.invitation_sent_at,
+    onboarding_completed_at: dentist.onboarding_completed_at,
+    clinic_name: dentist.clinic?.name || null,
+    full_name: dentist.user?.full_name || null,
+    email: dentist.user?.email || null,
+    phone: dentist.user?.phone || null,
+    created_at: dentist.user?.created_at || null,
+    updated_at: dentist.user?.updated_at || null,
+  };
+};
 
 const hashInviteToken = (token) => crypto.createHash("sha256").update(token).digest("hex");
 
@@ -146,10 +164,15 @@ const listDentists = async () => {
     order: [[{ model: User, as: "user" }, "full_name", "ASC"]],
   });
 
-  return dentists.map(mapDentist);
+  const ratings = await getDoctorRatingAggregates(dentists.map((dentist) => dentist.user_id));
+  return dentists.map((dentist) => mapDentist(dentist, ratings.get(Number(dentist.user_id))));
 };
 
-const getDentistByUserId = async (userId) => mapDentist(await getDentistRecord(userId));
+const getDentistByUserId = async (userId) => {
+  const dentist = await getDentistRecord(userId);
+  const ratings = await getDoctorRatingAggregates([dentist.user_id]);
+  return mapDentist(dentist, ratings.get(Number(dentist.user_id)));
+};
 
 const updateDentistProfile = async ({
   userId,

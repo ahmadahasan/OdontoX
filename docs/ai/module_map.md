@@ -20,7 +20,7 @@ AI-related components across backend and python gateway.
 | Admin frontend | Doctor AI feedback review page | `/OdontoX/frontend/admin/app/dev/DevDoctorAiFeedbackPage.tsx` |
 | Python gateway | FastAPI AI endpoints | `/python_ai_gateway/app.py` |
 | Python gateway | Patient RAG chat medication guard, semantic router Phase 1, conversation state, follow-up response policy, and sanitizer | `/python_ai_gateway/app.py` |
-| Python gateway | Doctor-specific clinical RAG endpoint + prompt | `/python_ai_gateway/app.py` |
+| Python gateway | Doctor-specific clinical RAG endpoint, prompt, medication guard/sanitizer, red-flag escalation/deduplication, and out-of-domain refusal | `/python_ai_gateway/app.py` |
 | Gateway: treatment templates | `TREATMENT_TEMPLATES` blueprint dict + helpers | `/python_ai_gateway/app.py:1012-1758` |
 | Gateway: clinical engine port | `_generate_clinical_report` (from `recommendation.py`) | `/python_ai_gateway/app.py:913-987` |
 | Scheduling agent | LangGraph tools and planner | `/python_ai_gateway/doctor_agent/agent.py` |
@@ -47,6 +47,12 @@ memory path.
   RAG unless clearly unrelated or medication-related.
 - X-ray follow-ups use response policy instructions to avoid repeating full
   findings, counts, and disclaimers unless full details are explicitly requested.
+- Patient tone policy keeps responses concise, natural, calm, practical,
+  patient-friendly, and less repetitive while preserving medication and
+  diagnosis safety.
+- Arabic input produces Arabic replies, English input produces English replies,
+  and mixed-language input follows the dominant language while tolerating
+  Arabic dialect.
 - Streaming is buffered SSE: the gateway sanitizes full output before emitting a
   `data:` event.
 - Doctor AI and Customer Care are separate flows and were not changed by this
@@ -124,7 +130,21 @@ Current Phase B chatbot behavior:
 - Doctor AI replies in the dominant language of the doctor's latest message: Arabic questions produce Arabic clinical responses, and English questions produce English clinical responses.
 - The doctor prompt avoids overclaiming severity unless severity is explicitly present in the analysis context.
 - The prompt uses cautious clinical wording such as `suggestive of`, `may indicate`, `requires clinical correlation`, and `based on the AI findings`.
-- Medication discussion remains high-level and clinician-oriented, without exact dosages or final treatment decisions.
+- Doctor AI has a Doctor-specific medication guard before RAG/LLM. Requests for
+  exact antibiotics, medication names, dosages, prescription instructions, or
+  patient-specific regimens return a safety refusal with a clinical framework.
+- Doctor AI has a post-generation medication sanitizer that removes common
+  medication names, dosages, frequencies, and prescription instructions if they
+  appear in generated output.
+- Doctor AI red-flag handling treats facial swelling + fever + difficulty
+  swallowing as urgent. The response starts with emergency/oral-maxillofacial
+  evaluation, then gives one after-stabilization plan covering exam/imaging,
+  source control/drainage, and medication selection only through in-person
+  clinician judgment and local guidelines.
+- Doctor AI red-flag output is de-duplicated so the urgent escalation and
+  exam/imaging/source-control guidance are not repeated by later LLM text.
+- Doctor AI refuses clearly out-of-domain requests such as coding while
+  preserving clinical reasoning for normal dental treatment-planning questions.
 - Patient chatbot behavior was not changed.
 - Doctor AI chat history persists automatically when a dentist analyzes an X-ray or sends the first chatbot message.
 - Doctor AI chat history uses existing `chat_sessions` and `messages` with `type='ai'`, `dentist_id` set to the owning dentist, `patient_id=NULL`, and `clinic_id=NULL`.
@@ -146,5 +166,8 @@ Current Phase B chatbot behavior:
 - Streaming path behavior depends on `USE_PY_AI_RAG_SERVICE` and `STREAM_RAG`.
 - Treatment-plan: `treatment-plan.mock.js` and the gateway endpoint must stay in lockstep on response shape — divergence breaks the FE in dev mode.
 - The `recomendation-system/` source scripts are kept for traceability; they are **not** wired into any runner. Running them as Flask apps would conflict with the Node backend port (5000).
+- Patient semantic routing Phase 1 still has a heuristic fallback, lightweight
+  follow-up intent, heuristic language detection, and buffered SSE. Future Phase
+  2 should improve semantic authority, memory summaries, and retrieval/reranking.
 
 See [[docs/flows/rag_chat_flow.md]] and [[docs/flows/treatment_plan_flow.md]].

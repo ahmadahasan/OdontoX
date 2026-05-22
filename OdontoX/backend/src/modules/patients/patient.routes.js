@@ -17,9 +17,13 @@ const {
   sendMyClinicMessageHandler,
   requestXrayReviewHandler,
   getMyXrayReviewRequestHandler,
+  putMyDoctorRatingHandler,
+  putMyClinicRatingHandler,
   getMyMedicationSchedulesHandler,
   createMyMedicationScheduleHandler,
   deleteMyMedicationScheduleHandler,
+  deleteMyMedicationScheduleOccurrenceHandler,
+  editMyMedicationScheduleOccurrenceHandler,
 } = require("./patient.controller");
 
 const router = express.Router();
@@ -37,8 +41,12 @@ router.get("/me/clinic-conversation/messages", authMiddleware, getMyClinicMessag
 router.post("/me/clinic-conversation/messages", authMiddleware, sendMyClinicMessageHandler);
 router.get("/me/xrays/:xrayId/review-request", authMiddleware, roleMiddleware("patient"), getMyXrayReviewRequestHandler);
 router.post("/me/xrays/:xrayId/review-requests", authMiddleware, roleMiddleware("patient"), requestXrayReviewHandler);
+router.put("/me/doctor-ratings/:dentistId", authMiddleware, roleMiddleware("patient"), putMyDoctorRatingHandler);
+router.put("/me/clinic-ratings/:clinicId", authMiddleware, roleMiddleware("patient"), putMyClinicRatingHandler);
 router.get("/me/medication-schedules", authMiddleware, getMyMedicationSchedulesHandler);
 router.post("/me/medication-schedules", authMiddleware, createMyMedicationScheduleHandler);
+router.put("/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate", authMiddleware, editMyMedicationScheduleOccurrenceHandler);
+router.delete("/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate", authMiddleware, deleteMyMedicationScheduleOccurrenceHandler);
 router.delete("/me/medication-schedules/:scheduleId", authMiddleware, deleteMyMedicationScheduleHandler);
 router.get("/:userId", authMiddleware, getPatient);
 router.put("/:userId/clinic", authMiddleware, roleMiddleware("admin", "dentist"), assignPatientClinicHandler);

@@ -16,9 +16,13 @@ const {
   sendMyClinicMessage,
   requestXrayReview,
   getMyXrayReviewRequest,
+  putMyDoctorRating,
+  putMyClinicRating,
   listMyMedicationSchedules,
   createMyMedicationSchedule,
   deleteMyMedicationSchedule,
+  deleteMyMedicationScheduleOccurrence,
+  editMyMedicationScheduleOccurrence,
 } = require("./patient.service");
 
 const getPatients = asyncHandler(async (req, res) => {
@@ -135,6 +139,25 @@ const deleteMyMedicationScheduleHandler = asyncHandler(async (req, res) => {
   res.status(200).json({ success: true, message: "Medication schedule deleted successfully", data });
 });
 
+const deleteMyMedicationScheduleOccurrenceHandler = asyncHandler(async (req, res) => {
+  const data = await deleteMyMedicationScheduleOccurrence({
+    userId: req.user.id,
+    scheduleId: req.params.scheduleId,
+    occurrenceDate: req.params.occurrenceDate,
+  });
+  res.status(200).json({ success: true, message: "Medication occurrence deleted successfully", data });
+});
+
+const editMyMedicationScheduleOccurrenceHandler = asyncHandler(async (req, res) => {
+  const data = await editMyMedicationScheduleOccurrence({
+    userId: req.user.id,
+    scheduleId: req.params.scheduleId,
+    occurrenceDate: req.params.occurrenceDate,
+    payload: req.body || {},
+  });
+  res.status(200).json({ success: true, message: "Medication occurrence updated successfully", data });
+});
+
 const requestXrayReviewHandler = asyncHandler(async (req, res) => {
   const data = await requestXrayReview({
     userId: req.user.id,
@@ -166,6 +189,26 @@ const getMyXrayReviewRequestHandler = asyncHandler(async (req, res) => {
   });
 });
 
+const putMyDoctorRatingHandler = asyncHandler(async (req, res) => {
+  const data = await putMyDoctorRating({
+    userId: req.user.id,
+    dentistId: req.params.dentistId,
+    rating: req.body.rating,
+    comment: req.body.comment,
+  });
+  res.status(200).json({ success: true, message: "Doctor rating saved successfully", data });
+});
+
+const putMyClinicRatingHandler = asyncHandler(async (req, res) => {
+  const data = await putMyClinicRating({
+    userId: req.user.id,
+    clinicId: req.params.clinicId,
+    rating: req.body.rating,
+    comment: req.body.comment,
+  });
+  res.status(200).json({ success: true, message: "Clinic rating saved successfully", data });
+});
+
 module.exports = {
   getPatients,
   getPatient,
@@ -182,7 +225,11 @@ module.exports = {
   sendMyClinicMessageHandler,
   requestXrayReviewHandler,
   getMyXrayReviewRequestHandler,
+  putMyDoctorRatingHandler,
+  putMyClinicRatingHandler,
   getMyMedicationSchedulesHandler,
   createMyMedicationScheduleHandler,
   deleteMyMedicationScheduleHandler,
+  deleteMyMedicationScheduleOccurrenceHandler,
+  editMyMedicationScheduleOccurrenceHandler,
 };

@@ -6,7 +6,7 @@ import svgPaths from "./svg-st3kugr4zk";
 import heroAiDemoVideo from "./landing-media/hero-ai-demo.mp4";
 import aiXrayPreviewImage from "./landing-media/ai-xray-preview.jpeg";
 import modelWorkflowVideo from "./landing-media/model-workflow.mp4";
-import dashboardPreviewImage from "./landing-media/dashboard-preview.jpeg";
+import dentalProfessionalsPreviewImage from "./landing-media/dental-professionals-preview.png";
 
 const makeSvgDataUrl = (label: string, from: string, to: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
@@ -176,19 +176,16 @@ function Navbar() {
 }
 
 function Group2() {
+  const modelSteps = [
+    "Upload a panoramic dental X-ray image.",
+    "AI processes the image and identifies areas of interest.",
+    "Results are generated with visual highlights and explanations.",
+    "Findings can be reviewed, downloaded, or shared.",
+    "Feedback and confirmations help improve system accuracy.",
+  ];
+
   return (
     <div className="absolute contents left-[71px] top-[2349px]">
-      <div className="-translate-y-1/2 absolute flex flex-col font-['Inter'] font-normal justify-center leading-[0] left-[783px] not-italic text-[24px] text-white top-[2596px] tracking-[-0.48px] w-[622px] whitespace-pre-wrap">
-        <p className="leading-[1.1] mb-0">Upload a panoramic dental X-ray image.</p>
-        <p className="leading-[1.1] mb-0">&nbsp;</p>
-        <p className="leading-[1.1] mb-0">AI processes the image and identifies areas of interest.</p>
-        <p className="leading-[1.1] mb-0">&nbsp;</p>
-        <p className="leading-[1.1] mb-0">Results are generated with visual highlights and explanations.</p>
-        <p className="leading-[1.1] mb-0">&nbsp;</p>
-        <p className="leading-[1.1] mb-0">Findings can be reviewed, downloaded, or shared.</p>
-        <p className="leading-[1.1] mb-0">&nbsp;</p>
-        <p className="leading-[1.1]">Feedback and confirmations help improve system accuracy.</p>
-      </div>
       <div className="-translate-x-1/2 absolute h-[340px] left-[calc(50%-347px)] overflow-hidden rounded-[52px] top-[2382px] w-[604px] border border-solid border-white bg-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.45)]" data-name="Process step background">
         <video
           className="h-full w-full object-cover"
@@ -201,36 +198,20 @@ function Group2() {
           aria-label="How OdontoX model works"
         />
       </div>
-      <div className="absolute flex h-[367.039px] items-center justify-center left-[749.34px] top-[2385.98px] w-0" style={{ "--transform-inner-width": "1185", "--transform-inner-height": "22" } as React.CSSProperties}>
-        <div className="-rotate-90 flex-none">
-          <div className="h-0 relative w-[367.039px]">
-            <div className="absolute inset-[-1px_0_0_0]">
-              <svg className="block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 367.039 1">
-                <line id="Line 9" stroke="var(--stroke-0, white)" strokeOpacity="0.38" x2="367.039" y1="0.5" y2="0.5" />
-              </svg>
-            </div>
+      <div className="absolute left-[742px] top-[2440px] w-[650px]">
+        <div className="relative pl-[42px]">
+          <div className="absolute left-[5px] top-[11px] h-[calc(100%-22px)] w-px bg-white/38" />
+          <div className="space-y-[25px]">
+            {modelSteps.map((step) => (
+              <div key={step} className="relative flex min-h-[30px] items-start">
+                <span className="absolute left-[-42px] top-[8px] size-[12px] rounded-full bg-[#D9D9D9]" />
+                <p className="font-['Inter'] text-[23px] font-normal leading-[1.28] tracking-[-0.46px] text-white">
+                  {step}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
-      </div>
-      <div className="absolute left-[742px] size-[12px] top-[2460.03px]">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
-          <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
-        </svg>
-      </div>
-      <div className="absolute left-[742px] size-[12px] top-[2511.03px]">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
-          <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
-        </svg>
-      </div>
-      <div className="absolute left-[742px] size-[12px] top-[2564.03px]">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
-          <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
-        </svg>
-      </div>
-      <div className="absolute left-[742px] size-[12px] top-[2646.03px]">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
-          <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
-        </svg>
       </div>
       <p className="absolute font-['Inter'] font-bold leading-[1.1] left-[745px] not-italic text-[36px] text-white top-[2349px] tracking-[-0.72px] whitespace-nowrap">How does our model works?</p>
     </div>
@@ -407,71 +388,44 @@ function Group() {
 }
 
 function Group3() {
+  const professionalFeatures = [
+    "Review AI-assisted X-ray analysis with clearly highlighted regions and confidence indicators.",
+    "Access organized patient cases including current and historical X-ray images.",
+    "Compare previous and recent X-rays side by side to monitor treatment progress.",
+    "Add professional notes and feedback to support diagnosis and communication.",
+    "Generate structured diagnostic reports for documentation and patient reference.",
+    "Communicate securely with patients through the built-in messaging system.",
+  ];
+
   return (
-    <div className="absolute contents left-[134px] top-[2700px]">
-      <div className="-translate-y-1/2 absolute flex flex-col font-['Inter'] font-normal justify-center leading-[0] left-[166px] not-italic text-[24px] text-white top-[3251px] tracking-[-0.48px] w-[860px] whitespace-pre-wrap">
-        <p className="leading-[1.1] mb-0">Review AI-assisted X-ray analysis with clearly highlighted regions and confidence indicators.</p>
-        <p className="leading-[1.1] mb-0">&nbsp;</p>
-        <p className="leading-[1.1] mb-0">Access organized patient cases including current and historical X-ray images.</p>
-        <p className="leading-[1.1] mb-0">&nbsp;</p>
-        <p className="leading-[1.1] mb-0">Compare previous and recent X-rays side by side to monitor treatment progress.</p>
-        <p className="leading-[1.1] mb-0">&nbsp;</p>
-        <p className="leading-[1.1] mb-0">Add professional notes and feedback to support diagnosis and communication.</p>
-        <p className="leading-[1.1] mb-0">&nbsp;</p>
-        <p className="leading-[1.1] mb-0">Generate structured diagnostic reports for documentation and patient reference.</p>
-        <p className="leading-[1.1] mb-0">&nbsp;</p>
-        <p className="leading-[1.1]">Communicate securely with patients through the built-in messaging system.</p>
-      </div>
-      <p className="absolute font-['Inter'] font-bold leading-[1.1] left-[134px] not-italic text-[36px] text-white top-[2977px] tracking-[-0.72px] whitespace-nowrap">Designed for Dental Professionals</p>
-      <div className="absolute flex h-[694.118px] items-center justify-center left-[776px] top-[2700px] w-[689.579px]" style={{ "--transform-inner-width": "1185", "--transform-inner-height": "22" } as React.CSSProperties}>
-        <div className="flex-none rotate-[-24.71deg]">
-          <div className="h-[526.188px] relative w-[516.931px] overflow-visible" data-name="Dashboard preview">
-            <div className="absolute inset-[-18%_-34%_-10%_-34%] overflow-hidden pointer-events-none">
-              <img alt="OdontoX dentist dashboard preview" className="h-full w-full scale-[1.08] object-cover object-center" src={dashboardPreviewImage} />
+    <div className="absolute left-0 top-[2928px] w-full overflow-hidden px-[clamp(24px,8vw,134px)]">
+      <div className="mx-auto grid w-full max-w-[1360px] grid-cols-[minmax(0,570px)_minmax(560px,1fr)] items-center gap-[clamp(42px,5vw,82px)] max-[1050px]:grid-cols-1">
+        <div className="min-w-0">
+          <h2 className="font-['Inter'] text-[clamp(28px,3vw,36px)] font-bold leading-[1.15] text-white">
+            Designed for Dental Professionals
+          </h2>
+          <div className="relative mt-9 pl-8">
+            <div className="absolute left-[5px] top-[8px] h-[calc(100%-16px)] w-px bg-white/38" />
+            <div className="space-y-5">
+              {professionalFeatures.map((feature) => (
+                <div key={feature} className="relative">
+                  <span className="absolute left-[-32px] top-[7px] size-3 rounded-full bg-[#D9D9D9]" />
+                  <p className="font-['Inter'] text-[clamp(16px,1.7vw,22px)] font-normal leading-[1.35] text-white">
+                    {feature}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
-      </div>
-      <div className="absolute flex h-[462px] items-center justify-center left-[140px] top-[3010px] w-0" style={{ "--transform-inner-width": "1185", "--transform-inner-height": "22" } as React.CSSProperties}>
-        <div className="-rotate-90 flex-none">
-          <div className="h-0 relative w-[462px]">
-            <div className="absolute inset-[-1px_0_0_0]">
-              <svg className="block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 462 1">
-                <line id="Line 7" stroke="var(--stroke-0, white)" strokeOpacity="0.38" x2="462" y1="0.5" y2="0.5" />
-              </svg>
-            </div>
-          </div>
+
+        <div className="flex min-w-0 justify-end max-[1050px]:justify-center">
+          <img
+            alt="OdontoX dental professionals preview"
+            className="block h-auto max-h-[690px] w-full max-w-[820px] rotate-[-3deg] object-contain drop-shadow-[0_30px_65px_rgba(0,0,0,0.55)] transition-transform duration-500 hover:rotate-[-1deg] max-[1050px]:max-h-[520px] max-[1050px]:max-w-[min(820px,100%)] max-[1050px]:rotate-0"
+            src={dentalProfessionalsPreviewImage}
+          />
         </div>
-      </div>
-      <div className="absolute left-[134px] size-[12px] top-[3062.03px]">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
-          <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
-        </svg>
-      </div>
-      <div className="absolute left-[134px] size-[12px] top-[3139.03px]">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
-          <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
-        </svg>
-      </div>
-      <div className="absolute left-[134px] size-[12px] top-[3195.03px]">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
-          <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
-        </svg>
-      </div>
-      <div className="absolute left-[134px] size-[12px] top-[3273.03px]">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
-          <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
-        </svg>
-      </div>
-      <div className="absolute left-[134px] size-[12px] top-[3351.03px]">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
-          <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
-        </svg>
-      </div>
-      <div className="absolute left-[134px] size-[12px] top-[3428.03px]">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
-          <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
-        </svg>
       </div>
     </div>
   );

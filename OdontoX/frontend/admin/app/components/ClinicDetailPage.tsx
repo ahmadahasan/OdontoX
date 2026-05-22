@@ -3,6 +3,7 @@ import { useParams, useNavigate, useSearchParams, Link } from 'react-router';
 import { ArrowLeft, Plus, UserPlus, Users, Phone, Mail, Stethoscope, MapPin, User, Calendar, Clock, Link as LinkIcon } from 'lucide-react';
 import { AddDoctorModal } from './AddDoctorModal';
 import { adminApi, AdminDentist as Doctor, AdminPatient as Patient } from '../services/adminApi';
+import { emptyLocationValue, LocationFields, LocationValue, toLocationPayload, validateLocationValue } from './LocationFields';
 
 interface ClinicInfo {
   id: string;
@@ -14,6 +15,10 @@ interface ClinicInfo {
   linkedinUrl?: string;
   facebookUrl?: string;
   instagramUrl?: string;
+  addressLabel?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  googlePlaceId?: string;
 }
 
 export function ClinicDetailPage() {
@@ -26,6 +31,10 @@ export function ClinicDetailPage() {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [clinicInfo, setClinicInfo] = useState<ClinicInfo | null>(null);
   const [error, setError] = useState('');
+  const [clinicLocation, setClinicLocation] = useState<LocationValue>(emptyLocationValue);
+  const [doctorLocations, setDoctorLocations] = useState<Record<string, LocationValue>>({});
+  const [locationError, setLocationError] = useState<Record<string, string>>({});
+  const [savingLocation, setSavingLocation] = useState('');
 
   useEffect(() => {
     if (!clinicId) return;
@@ -46,11 +55,27 @@ export function ClinicDetailPage() {
         linkedinUrl: clinic.linkedin_url || '',
         facebookUrl: clinic.facebook_url || '',
         instagramUrl: clinic.instagram_url || '',
+        addressLabel: clinic.address_label || '',
+        latitude: clinic.latitude == null ? null : Number(clinic.latitude),
+        longitude: clinic.longitude == null ? null : Number(clinic.longitude),
+        googlePlaceId: clinic.google_place_id || '',
       });
+      setClinicLocation({
+        addressLabel: clinic.address_label || '',
+        latitude: clinic.latitude == null ? '' : String(clinic.latitude),
+        longitude: clinic.longitude == null ? '' : String(clinic.longitude),
+        googlePlaceId: clinic.google_place_id || '',
+      });
+      setDoctorLocations(Object.fromEntries(dentistRows.map((doctor) => [doctor.id, {
+        addressLabel: doctor.addressLabel || '',
+        latitude: doctor.latitude == null ? '' : String(doctor.latitude),
+        longitude: doctor.longitude == null ? '' : String(doctor.longitude),
+        googlePlaceId: doctor.googlePlaceId || '',
+      }])));
     }).catch((err) => setError(err.message || 'Failed to load clinic'));
   }, [clinicId]);
 
-  const handleAddDoctor = async (doctor: { name: string; email: string; clinic: string; licenseNumber: string; linkedinUrl?: string; facebookUrl?: string; instagramUrl?: string }) => {
+  const handleAddDoctor = async (doctor: Parameters<React.ComponentProps<typeof AddDoctorModal>['onAdd']>[0]) => {
     const created = await adminApi.createDoctor({
       full_name: doctor.name,
       email: doctor.email,
@@ -59,11 +84,44 @@ export function ClinicDetailPage() {
       linkedin_url: doctor.linkedinUrl || undefined,
       facebook_url: doctor.facebookUrl || undefined,
       instagram_url: doctor.instagramUrl || undefined,
+      address_label: doctor.address_label,
+      latitude: doctor.latitude,
+      longitude: doctor.longitude,
+      google_place_id: doctor.google_place_id,
     });
     if (clinicId) {
       setDoctors(await adminApi.clinicDentists(clinicId));
     }
     return created;
+  };
+
+  const saveClinicLocation = async () => {
+    const nextError = validateLocationValue(clinicLocation);
+    setLocationError((current) => ({ ...current, clinic: nextError }));
+    if (!clinicId || nextError || savingLocation) return;
+    try {
+      setSavingLocation('clinic');
+      await adminApi.updateClinic(clinicId, toLocationPayload(clinicLocation));
+    } catch (err) {
+      setLocationError((current) => ({ ...current, clinic: err instanceof Error ? err.message : 'Failed to save clinic location.' }));
+    } finally {
+      setSavingLocation('');
+    }
+  };
+
+  const saveDoctorLocation = async (doctorId: string) => {
+    const location = doctorLocations[doctorId] || emptyLocationValue();
+    const nextError = validateLocationValue(location);
+    setLocationError((current) => ({ ...current, [doctorId]: nextError }));
+    if (nextError || savingLocation) return;
+    try {
+      setSavingLocation(doctorId);
+      await adminApi.updateDentist(doctorId, toLocationPayload(location));
+    } catch (err) {
+      setLocationError((current) => ({ ...current, [doctorId]: err instanceof Error ? err.message : 'Failed to save doctor location.' }));
+    } finally {
+      setSavingLocation('');
+    }
   };
 
   if (!clinicInfo) {
@@ -166,6 +224,20 @@ export function ClinicDetailPage() {
               <Clock size={20} />
               Manage Timeslots
             </Link>
+            <LocationFields
+              value={clinicLocation}
+              onChange={setClinicLocation}
+              disabled={savingLocation === 'clinic'}
+              error={locationError.clinic}
+            />
+            <button
+              type="button"
+              onClick={saveClinicLocation}
+              disabled={savingLocation === 'clinic'}
+              className="rounded-[12px] bg-white px-5 py-3 text-[15px] font-semibold text-[#1e1e1e] transition hover:bg-white/90 disabled:cursor-wait disabled:opacity-60"
+            >
+              {savingLocation === 'clinic' ? 'Saving clinic location...' : 'Save clinic location'}
+            </button>
           </div>
         </div>
       </div>
@@ -251,6 +323,22 @@ export function ClinicDetailPage() {
                           {doctor.instagramUrl && <a className="underline" href={doctor.instagramUrl} target="_blank" rel="noreferrer">Instagram</a>}
                         </div>
                       )}
+                      <div className="pt-3">
+                        <LocationFields
+                          value={doctorLocations[doctor.id] || emptyLocationValue()}
+                          onChange={(value) => setDoctorLocations((current) => ({ ...current, [doctor.id]: value }))}
+                          disabled={savingLocation === doctor.id}
+                          error={locationError[doctor.id]}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => saveDoctorLocation(doctor.id)}
+                          disabled={savingLocation === doctor.id}
+                          className="mt-3 rounded-[10px] bg-white px-4 py-2 text-[14px] font-semibold text-[#1e1e1e] disabled:cursor-wait disabled:opacity-60"
+                        >
+                          {savingLocation === doctor.id ? 'Saving...' : 'Save doctor location'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>

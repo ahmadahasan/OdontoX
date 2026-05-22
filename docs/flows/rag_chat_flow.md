@@ -132,6 +132,18 @@ state. The AI-assisted disclaimer is expected during initial/full X-ray
 explanations and only occasionally on follow-ups when uncertainty or image
 interpretation is central to the answer.
 
+## Tone and Language
+Patient tone polish is handled through prompt policy, not routing changes:
+
+- keep answers concise, calm, practical, and patient-friendly;
+- prefer natural conversational Arabic/English over formal medical templates;
+- avoid repeated invitation closings such as `إذا كان لديك أي استفسارات أخرى`
+  or `if you have any other questions`;
+- avoid repeating dentist-referral phrasing multiple times in the same answer;
+- Arabic input should produce Arabic output, English input should produce
+  English output, and mixed-language input follows the dominant language while
+  tolerating Arabic dialect.
+
 ## Streaming Safety
 The Python `/ai/chat-rag/stream` route is SSE-framed but currently buffered:
 
@@ -154,12 +166,17 @@ Raw model tokens are not sent to the client before sanitization.
 
 ## Validation Summary
 Validated behavior:
+- Patient greeting: `مرحبا`, `hi`, and `كيف حالك` return greeting/smalltalk
+  responses.
 - X-ray follow-ups: `اشرحلي النتيجة`, `هل حالتي خطيرة؟`, `شو أعمل؟`.
 - Non-X-ray dental follow-ups: `طاحونتي بتوجعني`, `هل أراجع طبيب؟`,
   `شو الخطوة الجاية؟`.
-- Unrelated request after dental context: `write code for me` still refuses.
-- Medication request: `شو دواء وجع الاسنان` returns medication safety refusal.
-- Greetings: `مرحبا`, `hi`, and `كيف حالك` return greeting/smalltalk responses.
+- Patient unrelated request after dental context: `write code for me` still
+  refuses.
+- Patient medication request: `شو دواء وجع الاسنان` returns medication safety
+  refusal.
+- Arabic dialect and mixed-language cases route to dental RAG when dental
+  context is present.
 - Stream and non-stream routes use aligned routing and safety logic.
 
 ## Current Limitations

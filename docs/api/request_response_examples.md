@@ -117,7 +117,105 @@ returns a safe delivery error without SMTP internals.
 Google Identity Services warnings are unrelated to this flow; Treatment Plan OTP
 uses the authenticated appointment booking endpoints, not Google auth.
 
-## 4) X-ray Analyze in Chat
+## 4) Patient Doctor And Clinic Ratings
+The appointment UI sends these requests only after an appointment is completed.
+The backend enforces eligibility and updates the existing row for the same
+patient and target.
+
+**PUT** `/api/patients/me/doctor-ratings/45`
+
+Request:
+```json
+{"rating":5,"comment":"Careful and clear"}
+```
+
+Update response shape:
+```json
+{
+  "success": true,
+  "message": "Doctor rating saved successfully",
+  "data": {
+    "id": 9,
+    "patient_id": 1,
+    "dentist_id": 45,
+    "rating": 5,
+    "comment": "Careful and clear",
+    "state": "updated"
+  }
+}
+```
+
+**PUT** `/api/patients/me/clinic-ratings/12`
+
+Request:
+```json
+{"rating":4,"comment":null}
+```
+
+Clinic creation and edit payloads can include admin-selected location metadata:
+```json
+{
+  "name": "OdontoX Clinic",
+  "address_label": "Queen Rania St, Amman",
+  "latitude": 31.98765,
+  "longitude": 35.91234,
+  "google_place_id": "ChIJ..."
+}
+```
+
+## 5) Patient Medication Schedule Occurrence Override
+**PUT** `/api/patients/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate`
+
+Edits one generated occurrence only. The parent recurrence series remains in
+`medication_schedules`; the selected date override is stored in
+`medication_schedule_occurrence_overrides`.
+
+Request:
+```json
+{
+  "name": "مسكن ألم",
+  "description": "After meal",
+  "color": "#2D9CDB"
+}
+```
+
+Success response shape:
+```json
+{
+  "success": true,
+  "message": "Medication occurrence updated successfully",
+  "data": {
+    "schedule_id": 12,
+    "occurrence_date": "2026-05-26",
+    "action": "edited",
+    "override_name": "مسكن ألم",
+    "override_description": "After meal",
+    "override_color": "#2D9CDB"
+  }
+}
+```
+
+**DELETE** `/api/patients/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate`
+
+Deletes one generated occurrence only by upserting an override:
+```json
+{
+  "success": true,
+  "message": "Medication occurrence deleted successfully",
+  "data": {
+    "schedule_id": 12,
+    "occurrence_date": "2026-05-26",
+    "action": "deleted"
+  }
+}
+```
+
+Validation failures include invalid schedule id, non-owned schedule, invalid
+date-only occurrence value, occurrence outside the schedule range, empty edit
+name, invalid color, invalid weekday values on the parent schedule, and missing
+`medication_schedule_occurrence_overrides` migration in existing databases.
+
+## 5) X-ray Analyze in Chat
 **POST** `/api/chats/:chatId/analyze-xray` (`multipart/form-data`, field `image`)
 
 Response contains message payload trio (`chat.service.js:364-373`):
@@ -135,7 +233,7 @@ Response contains message payload trio (`chat.service.js:364-373`):
 Patient X-rays and generated reports stay private after analysis. They are not
 added to a dentist Review Queue until the patient explicitly requests review.
 
-## 5) Patient Request Doctor Review
+## 6) Patient Request Doctor Review
 **POST** `/api/patients/me/xrays/:xrayId/review-requests`
 
 Request:
@@ -245,7 +343,7 @@ Unrelated patient / non-owned X-ray:
 
 No schema changes were required; this reuses `dentist_reviews`.
 
-## 6) Streaming Chat
+## 7) Streaming Chat
 **POST** `/api/ai/chat-stream`
 
 Request body (`ai.controller.js:191-200`):
@@ -255,7 +353,7 @@ Request body (`ai.controller.js:191-200`):
 
 Response: `text/event-stream` (`ai.controller.js:201-206`).
 
-## 7) Treatment Plan Suggestion
+## 8) Treatment Plan Suggestion
 **POST** `/api/ai/treatment-plan`
 
 Request:
@@ -330,7 +428,7 @@ Response (`ai.controller.js:180-184`, gateway `app.py:1727-1758`):
 existing `ChatAssistantPage.tsx` UI. The other fields are additive — see
 `docs/flows/treatment_plan_flow.md` for the full planner architecture.
 
-## 8) Internal AI Booking
+## 9) Internal AI Booking
 **POST** `/api/internal/ai-bookings`
 Headers: `X-Internal-Auth`
 
@@ -344,7 +442,7 @@ Success response (`internal.controller.js:58-68`):
 {"success":true,"message":"Appointment booked successfully via AI agent","data":{"appointment_id":1,"slot_id":2,"patient_id":3,"dentist_id":4,"status":"confirmed"}}
 ```
 
-## 9) Python RAG Chat
+## 10) Python RAG Chat
 **POST** `http://<py>/ai/chat-rag`
 
 Request model (`python_ai_gateway/app.py:492-497`):

@@ -10,6 +10,9 @@ users 1---1 patients
 clinics 1---* clinic_phones
 clinics 1---* dentists
 clinics 1---* patients
+users 1---* doctor_ratings (patient_id/dentist_id)
+clinics 1---* clinic_ratings
+users 1---* clinic_ratings (patient_id)
 
 chat_sessions 1---* messages
 messages 1---* message_reactions
@@ -28,6 +31,7 @@ treatment_plans 1---* medications
 prescriptions 1---* prescription_items
 prescription_items 1---* medication_schedules
 medicines_master 1---* prescription_items
+medication_schedules 1---* medication_schedule_occurrence_overrides
 
 schedules -> time_slots -> appointments
 ```

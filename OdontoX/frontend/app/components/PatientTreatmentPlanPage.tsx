@@ -1,13 +1,17 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   CalendarCheck2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
+  Edit3,
   Home,
   LogOut,
   MessageCircle,
   MessageSquare,
   Plus,
   PlusSquare,
+  Trash2,
   X,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router";
@@ -58,6 +62,7 @@ type TimeSlot = {
 
 type ScheduledMedicine = {
   id: string;
+  scheduleId?: number;
   name: string;
   description: string;
   days: number[];
@@ -67,6 +72,26 @@ type ScheduledMedicine = {
   dosage?: string;
   colorIndex: number;
   source?: "plan" | "custom";
+  overrides?: MedicationOccurrenceOverride[];
+};
+
+type MedicationOccurrenceOverride = {
+  id?: number;
+  schedule_id?: number;
+  occurrence_date: string;
+  action: "deleted" | "edited";
+  override_name?: string | null;
+  override_description?: string | null;
+  override_color?: string | null;
+};
+
+type MedicationOccurrence = {
+  id: string;
+  medicine: ScheduledMedicine;
+  occurrenceDate: string;
+  name: string;
+  description: string;
+  colorIndex: number;
 };
 
 type ApiEnvelope<T> = {
@@ -95,7 +120,6 @@ type Chat = {
 };
 
 const weekDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const durationOptions = [7, 14, 30, 60, 90, 120];
 const medicineStyles = [
   "border-white/75 bg-white/5",
   "border-rose-300/70 bg-rose-500/10",
@@ -116,16 +140,72 @@ function formatPlanDate(value?: string) {
   });
 }
 
+function parseDateOnly(value?: string | null) {
+  const raw = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return null;
+  }
+  const [year, month, day] = raw.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return null;
+  }
+  return date;
+}
+
+function formatDateOnly(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function addDays(date: Date, days: number) {
+  const next = new Date(date.getTime());
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+}
+
+function todayDateOnly() {
+  const now = new Date();
+  return formatDateOnly(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
+}
+
+function formatShortDate(dateString?: string | null) {
+  const date = parseDateOnly(dateString);
+  if (!date) {
+    return "Date pending";
+  }
+  return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+function formatLongDate(dateString?: string | null) {
+  const date = parseDateOnly(dateString);
+  if (!date) {
+    return "Date pending";
+  }
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
+function formatWeekRange(start: Date) {
+  const end = addDays(start, 6);
+  return `${start.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  })} - ${end.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}`;
+}
+
 function formatAppointmentDate(appointment: Appointment | TimeSlot) {
   if (!appointment.slot_date) {
     return "date pending";
   }
 
-  const date = new Date(`${appointment.slot_date}T00:00:00`);
-  const day = date.toLocaleDateString(undefined, { weekday: "long" });
-  const shortDate = date.toLocaleDateString(undefined, { day: "2-digit", month: "2-digit" });
+  const date = parseDateOnly(appointment.slot_date);
+  if (!date) {
+    return "date pending";
+  }
+  const day = date.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" });
+  const shortDate = date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   const time = appointment.start_time ? ` at ${String(appointment.start_time).slice(0, 5)}` : "";
-  return `${day} ${shortDate}${time}`;
+  return `${day}, ${shortDate}${time}`;
 }
 
 function colorIndexFromValue(value?: string | null) {
@@ -144,6 +224,83 @@ function daysFromDaysPerWeek(daysPerWeek: number, offset: number) {
     days.add((offset + Math.round((index * 7) / count)) % 7);
   }
   return Array.from(days).sort((a, b) => a - b);
+}
+
+function appointmentTimestamp(appointment: Appointment | TimeSlot) {
+  return `${appointment.slot_date || "9999-12-31"}T${appointment.start_time || "99:99:99"}`;
+}
+
+function validateMedicineForm(form: {
+  name: string;
+  days: number[];
+  startDate: string;
+  durationDays: number;
+}) {
+  if (!form.name.trim()) {
+    return "Medication schedule name is required.";
+  }
+  if (!Array.isArray(form.days) || form.days.length === 0) {
+    return "Select at least one weekday.";
+  }
+  if (form.days.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
+    return "Selected weekdays must be valid days.";
+  }
+  const start = parseDateOnly(form.startDate);
+  if (!start) {
+    return "Starting date must be a valid date.";
+  }
+  if (!Number.isInteger(form.durationDays) || form.durationDays <= 0) {
+    return "Duration must be a positive number of days.";
+  }
+  for (let offset = 0; offset < form.durationDays; offset += 1) {
+    if (form.days.includes(addDays(start, offset).getUTCDay())) {
+      return "";
+    }
+  }
+  return "Selected weekdays do not occur inside the selected duration.";
+}
+
+function expandMedicationOccurrences(medicines: ScheduledMedicine[]) {
+  const occurrences: MedicationOccurrence[] = [];
+
+  for (const medicine of medicines) {
+    const start = parseDateOnly(medicine.startDate);
+    const durationDays = Number(medicine.durationDays || 0);
+    if (!start || !Number.isInteger(durationDays) || durationDays <= 0 || medicine.days.length === 0) {
+      continue;
+    }
+
+    const overrideMap = new Map((medicine.overrides || []).map((override) => [override.occurrence_date, override]));
+    for (let offset = 0; offset < durationDays; offset += 1) {
+      const date = addDays(start, offset);
+      const dateString = formatDateOnly(date);
+      if (!medicine.days.includes(date.getUTCDay())) {
+        continue;
+      }
+
+      const override = overrideMap.get(dateString);
+      if (override?.action === "deleted") {
+        continue;
+      }
+
+      occurrences.push({
+        id: `${medicine.id}-${dateString}`,
+        medicine,
+        occurrenceDate: dateString,
+        name: override?.action === "edited" && override.override_name ? override.override_name : medicine.name,
+        description:
+          override?.action === "edited" && override.override_description !== null && override.override_description !== undefined
+            ? override.override_description
+            : medicine.description,
+        colorIndex:
+          override?.action === "edited" && override.override_color
+            ? colorIndexFromValue(override.override_color)
+            : medicine.colorIndex,
+      });
+    }
+  }
+
+  return occurrences.sort((a, b) => a.occurrenceDate.localeCompare(b.occurrenceDate) || a.name.localeCompare(b.name));
 }
 
 function fieldClass(extra = "") {
@@ -222,8 +379,9 @@ export function PatientTreatmentPlanPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [slots, setSlots] = useState<TimeSlot[]>([]);
   const [customMedicines, setCustomMedicines] = useState<ScheduledMedicine[]>([]);
-  const [selectedMedicine, setSelectedMedicine] = useState<ScheduledMedicine | null>(null);
+  const [selectedOccurrence, setSelectedOccurrence] = useState<MedicationOccurrence | null>(null);
   const [showAddMedicine, setShowAddMedicine] = useState(false);
+  const [currentWeekIndex, setCurrentWeekIndex] = useState(0);
   const [appointmentStep, setAppointmentStep] = useState<"select" | "confirm" | "note" | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
@@ -241,6 +399,11 @@ export function PatientTreatmentPlanPage() {
     days: [2, 4] as number[],
     startDate: "",
     durationDays: 30,
+    colorIndex: 1,
+  });
+  const [occurrenceForm, setOccurrenceForm] = useState({
+    name: "",
+    description: "",
     colorIndex: 1,
   });
 
@@ -276,6 +439,7 @@ export function PatientTreatmentPlanPage() {
                 duration_days?: number;
                 color?: string;
                 source?: string;
+                overrides?: MedicationOccurrenceOverride[];
               }>
             >
           >("/patients/me/medication-schedules", { token }),
@@ -290,6 +454,7 @@ export function PatientTreatmentPlanPage() {
             .filter((medicine) => medicine.source === "patient")
             .map((medicine) => ({
               id: `schedule-${medicine.id}`,
+              scheduleId: medicine.id,
               name: medicine.name,
               description: medicine.description || "",
               days: medicine.days,
@@ -298,6 +463,7 @@ export function PatientTreatmentPlanPage() {
               timesPerDay: 1,
               colorIndex: colorIndexFromValue(medicine.color),
               source: "custom",
+              overrides: medicine.overrides || [],
             })),
         );
       } catch (requestError) {
@@ -343,12 +509,60 @@ export function PatientTreatmentPlanPage() {
         dosage: medicine.dosage || "",
         colorIndex: colorIndexFromValue(medicine.color),
         source: "plan",
+        overrides: [],
       })),
     [currentPlan],
   );
   const allMedicines = [...planMedicines, ...customMedicines];
-  const weekSchedule = weekDays.map((_, dayIndex) => allMedicines.filter((medicine) => medicine.days.includes(dayIndex)));
-  const availableDates = Array.from(new Set(slots.map((slot) => slot.slot_date).filter(Boolean))) as string[];
+  const medicationOccurrences = useMemo(() => expandMedicationOccurrences(allMedicines), [allMedicines]);
+  const sortedAppointments = useMemo(
+    () => [...appointments].sort((a, b) => appointmentTimestamp(a).localeCompare(appointmentTimestamp(b))),
+    [appointments],
+  );
+  const calendarAnchor = useMemo(() => {
+    const dateCandidates = [
+      ...medicationOccurrences.map((occurrence) => occurrence.occurrenceDate),
+      ...sortedAppointments.map((appointment) => appointment.slot_date || "").filter(Boolean),
+    ].sort();
+    return parseDateOnly(dateCandidates[0]) || parseDateOnly(todayDateOnly())!;
+  }, [medicationOccurrences, sortedAppointments]);
+  const maxWeekIndex = useMemo(() => {
+    const dateCandidates = [
+      ...medicationOccurrences.map((occurrence) => occurrence.occurrenceDate),
+      ...sortedAppointments.map((appointment) => appointment.slot_date || "").filter(Boolean),
+    ].sort();
+    const maxDate = parseDateOnly(dateCandidates[dateCandidates.length - 1]);
+    if (!maxDate) {
+      return 0;
+    }
+    return Math.max(0, Math.floor((maxDate.getTime() - calendarAnchor.getTime()) / (7 * 24 * 60 * 60 * 1000)));
+  }, [calendarAnchor, medicationOccurrences, sortedAppointments]);
+  const visibleWeekStart = addDays(calendarAnchor, currentWeekIndex * 7);
+  const visibleWeekEnd = addDays(visibleWeekStart, 6);
+  const visibleWeekDays = Array.from({ length: 7 }, (_, index) => addDays(visibleWeekStart, index));
+  const visibleOccurrences = medicationOccurrences.filter((occurrence) => {
+    const occurrenceDate = parseDateOnly(occurrence.occurrenceDate);
+    return occurrenceDate && occurrenceDate >= visibleWeekStart && occurrenceDate <= visibleWeekEnd;
+  });
+  const weekSchedule = visibleWeekDays.map((date) =>
+    visibleOccurrences.filter((occurrence) => occurrence.occurrenceDate === formatDateOnly(date)),
+  );
+  const planSummary = useMemo(() => {
+    if (medicationOccurrences.length === 0) {
+      return null;
+    }
+    const dates = medicationOccurrences.map((occurrence) => occurrence.occurrenceDate).sort();
+    const nextOccurrence =
+      medicationOccurrences.find((occurrence) => occurrence.occurrenceDate >= todayDateOnly()) || medicationOccurrences[0];
+    return {
+      activeCount: allMedicines.length,
+      start: dates[0],
+      end: dates[dates.length - 1],
+      next: nextOccurrence,
+    };
+  }, [allMedicines.length, medicationOccurrences]);
+  const nextAppointment = sortedAppointments.find((appointment) => (appointment.slot_date || "") >= todayDateOnly()) || null;
+  const availableDates = Array.from(new Set(slots.map((slot) => slot.slot_date).filter(Boolean))).sort() as string[];
   const availableDentists = Array.from(
     new Map(
       slots
@@ -356,12 +570,18 @@ export function PatientTreatmentPlanPage() {
         .map((slot) => [String(slot.dentist_id || ""), slot]),
     ).values(),
   ).filter((slot) => slot.dentist_id);
-  const availableSlots = slots.filter(
-    (slot) =>
-      (!selectedDate || slot.slot_date === selectedDate) &&
-      (!selectedDentistId || String(slot.dentist_id) === selectedDentistId),
-  );
+  const availableSlots = slots
+    .filter(
+      (slot) =>
+        (!selectedDate || slot.slot_date === selectedDate) &&
+        (!selectedDentistId || String(slot.dentist_id) === selectedDentistId),
+    )
+    .sort((a, b) => appointmentTimestamp(a).localeCompare(appointmentTimestamp(b)));
   const selectedSlot = slots.find((slot) => String(slot.id) === selectedSlotId) || null;
+
+  useEffect(() => {
+    setCurrentWeekIndex((current) => Math.min(current, maxWeekIndex));
+  }, [maxWeekIndex]);
 
   function resetMedicineForm() {
     setMedicineForm({
@@ -393,23 +613,25 @@ export function PatientTreatmentPlanPage() {
     if (!token) {
       return;
     }
-    if (!medicineForm.name.trim() || medicineForm.days.length === 0) {
-      setError("Medicine name and at least one day are required.");
+    const validationError = validateMedicineForm(medicineForm);
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
     try {
       const response = await apiRequest<
         ApiEnvelope<{
-          id: number;
-          name: string;
-          description?: string;
-          days: number[];
-          start_date?: string;
-          duration_days?: number;
-          color?: string;
-          source?: string;
-        }>
+                id: number;
+                name: string;
+                description?: string;
+                days: number[];
+                start_date?: string;
+                duration_days?: number;
+                color?: string;
+                source?: string;
+                overrides?: MedicationOccurrenceOverride[];
+              }>
       >("/patients/me/medication-schedules", {
         method: "POST",
         token,
@@ -428,6 +650,7 @@ export function PatientTreatmentPlanPage() {
         ...current,
         {
           id: `schedule-${response.data.id}`,
+          scheduleId: response.data.id,
           name: response.data.name,
           description: response.data.description || "",
           days: response.data.days,
@@ -436,6 +659,7 @@ export function PatientTreatmentPlanPage() {
           timesPerDay: 1,
           colorIndex: colorIndexFromValue(response.data.color),
           source: "custom",
+          overrides: response.data.overrides || [],
         },
       ]);
       setError("");
@@ -530,6 +754,103 @@ export function PatientTreatmentPlanPage() {
       setError(requestError instanceof Error ? requestError.message : "Failed to reserve appointment.");
     } finally {
       setBooking(false);
+    }
+  }
+
+  function openOccurrence(occurrence: MedicationOccurrence) {
+    setSelectedOccurrence(occurrence);
+    setOccurrenceForm({
+      name: occurrence.name,
+      description: occurrence.description,
+      colorIndex: occurrence.colorIndex,
+    });
+  }
+
+  async function deleteSelectedOccurrence() {
+    if (!token || !selectedOccurrence?.medicine.scheduleId) {
+      setError("Only patient-created medication occurrences can be deleted here.");
+      return;
+    }
+
+    try {
+      await apiRequest<ApiEnvelope<MedicationOccurrenceOverride>>(
+        `/patients/me/medication-schedules/${selectedOccurrence.medicine.scheduleId}/occurrences/${selectedOccurrence.occurrenceDate}`,
+        {
+          method: "DELETE",
+          token,
+        },
+      );
+      setCustomMedicines((current) =>
+        current.map((medicine) =>
+          medicine.scheduleId === selectedOccurrence.medicine.scheduleId
+            ? {
+                ...medicine,
+                overrides: [
+                  ...(medicine.overrides || []).filter(
+                    (override) => override.occurrence_date !== selectedOccurrence.occurrenceDate,
+                  ),
+                  {
+                    schedule_id: selectedOccurrence.medicine.scheduleId,
+                    occurrence_date: selectedOccurrence.occurrenceDate,
+                    action: "deleted",
+                  },
+                ],
+              }
+            : medicine,
+        ),
+      );
+      setSelectedOccurrence(null);
+      setError("");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Failed to delete this occurrence.");
+    }
+  }
+
+  async function saveSelectedOccurrenceEdit() {
+    if (!token || !selectedOccurrence?.medicine.scheduleId) {
+      setError("Only patient-created medication occurrences can be edited here.");
+      return;
+    }
+
+    const name = occurrenceForm.name.trim();
+    if (!name) {
+      setError("Occurrence name is required.");
+      return;
+    }
+
+    try {
+      const response = await apiRequest<ApiEnvelope<MedicationOccurrenceOverride>>(
+        `/patients/me/medication-schedules/${selectedOccurrence.medicine.scheduleId}/occurrences/${selectedOccurrence.occurrenceDate}`,
+        {
+          method: "PUT",
+          token,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name,
+            description: occurrenceForm.description.trim(),
+            color: colorValues[occurrenceForm.colorIndex],
+          }),
+        },
+      );
+      setCustomMedicines((current) =>
+        current.map((medicine) =>
+          medicine.scheduleId === selectedOccurrence.medicine.scheduleId
+            ? {
+                ...medicine,
+                overrides: [
+                  ...(medicine.overrides || []).filter(
+                    (override) => override.occurrence_date !== selectedOccurrence.occurrenceDate,
+                  ),
+                  response.data,
+                ],
+              }
+            : medicine,
+        ),
+      );
+      setSelectedOccurrence(null);
+      setError("");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Failed to edit this occurrence.");
     }
   }
 
@@ -632,17 +953,26 @@ export function PatientTreatmentPlanPage() {
           <section className="grid min-h-[250px] gap-9 px-4 pt-8 md:grid-cols-[1fr_1fr]">
             <div>
               <h2 className="mb-3 text-[14px] font-extrabold">
-                {currentPlan ? `Prescribed on ${formatPlanDate(currentPlan.created_at)}` : "No prescription yet"}
+                {planSummary ? "Medication plan summary" : "No medication schedules yet"}
               </h2>
               <div className="min-h-[205px] border-l border-white/50 pl-5">
-                <p className="max-w-[390px] text-[12px] font-bold leading-5 text-white/90">
-                  {currentPlan?.plan_text || "This is a full 4 months prescription."}
-                </p>
-                {currentPlan?.diagnosis_summary ? (
-                  <p className="mt-5 max-w-[390px] text-[12px] leading-5 text-white/58">
-                    {currentPlan.diagnosis_summary}
-                  </p>
-                ) : null}
+                {planSummary ? (
+                  <div className="max-w-[390px] space-y-3 text-[12px] leading-5 text-white/90">
+                    <p className="font-bold">{planSummary.activeCount} active schedules</p>
+                    <p>
+                      Coverage: {formatLongDate(planSummary.start)} - {formatLongDate(planSummary.end)}
+                    </p>
+                    <p>Next dose: {formatShortDate(planSummary.next.occurrenceDate)}</p>
+                    {currentPlan ? (
+                      <p className="pt-2 text-white/58">Latest dentist plan: {formatPlanDate(currentPlan.created_at)}</p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="max-w-[390px] space-y-3 text-[12px] leading-5 text-white/90">
+                    <p className="font-bold">Add a medication schedule to start planning.</p>
+                    {currentPlan?.diagnosis_summary ? <p className="text-white/58">{currentPlan.diagnosis_summary}</p> : null}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -660,19 +990,25 @@ export function PatientTreatmentPlanPage() {
                 </button>
               </div>
               <div className="min-h-[205px] border-l border-white/50 pl-5">
-                <div className="space-y-3 pt-7">
-                  {appointments.length > 0 ? (
-                    appointments.slice(0, 3).map((appointment) => (
+                <div className="space-y-3 pt-5">
+                  {sortedAppointments.length > 0 ? (
+                    <>
+                      <p className="text-[11px] text-white/65">
+                        {sortedAppointments.length} reserved appointment{sortedAppointments.length === 1 ? "" : "s"}
+                        {nextAppointment ? ` - next: ${formatAppointmentDate(nextAppointment)}` : ""}
+                      </p>
+                      {sortedAppointments.slice(0, 3).map((appointment) => (
                       <div
                         key={appointment.id}
-                        className="mx-auto max-w-[270px] rounded-[11px] border border-white/75 px-5 py-2 text-center text-[12px] font-bold text-white/88"
+                        className="mx-auto max-w-[310px] rounded-[11px] border border-white/75 px-5 py-2 text-center text-[12px] font-bold text-white/88"
                       >
-                        {appointment.dentist_name || "Dentist"}-{formatAppointmentDate(appointment)}
+                        {appointment.dentist_name || "Dentist"} - {formatAppointmentDate(appointment)}
                       </div>
-                    ))
+                      ))}
+                    </>
                   ) : (
-                    <div className="mx-auto max-w-[270px] rounded-[11px] border border-white/75 px-5 py-2 text-center text-[12px] font-bold text-white/88">
-                      {"{dentist_name}-{day of week}-{dd/mm}"}
+                    <div className="mx-auto max-w-[310px] rounded-[11px] border border-white/75 px-5 py-2 text-center text-[12px] font-bold text-white/88">
+                      No reserved appointments yet
                     </div>
                   )}
                 </div>
@@ -681,6 +1017,29 @@ export function PatientTreatmentPlanPage() {
           </section>
 
           <div className="mt-3 flex items-center gap-3 border-t border-white/55 pt-2">
+            <button
+              type="button"
+              disabled={currentWeekIndex === 0}
+              onClick={() => setCurrentWeekIndex((current) => Math.max(0, current - 1))}
+              aria-label="Previous week"
+              title="Previous week"
+              className="flex h-7 w-7 items-center justify-center rounded border border-white/45 text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <p className="text-[12px] font-bold text-white/80">
+              Week {currentWeekIndex + 1}: {formatWeekRange(visibleWeekStart)}
+            </p>
+            <button
+              type="button"
+              disabled={currentWeekIndex >= maxWeekIndex}
+              onClick={() => setCurrentWeekIndex((current) => Math.min(maxWeekIndex, current + 1))}
+              aria-label="Next week"
+              title="Next week"
+              className="flex h-7 w-7 items-center justify-center rounded border border-white/45 text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ChevronRight size={16} />
+            </button>
             <div className="flex-1" />
             <button
               type="button"
@@ -694,25 +1053,34 @@ export function PatientTreatmentPlanPage() {
           </div>
 
           <section className="grid flex-1 grid-cols-7 gap-5 pt-4">
-            {weekDays.map((day, dayIndex) => (
-              <div key={day} className="min-w-0">
-                <h3 className="mb-4 text-center text-[14px] font-normal text-white/48">{day}</h3>
+            {visibleWeekDays.map((date, dayIndex) => (
+              <div key={formatDateOnly(date)} className="min-w-0">
+                <h3 className="mb-4 text-center text-[13px] font-normal text-white/48">
+                  {date.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" })}
+                  <span className="block text-[10px]">{formatShortDate(formatDateOnly(date)).replace(/^...,\s*/, "")}</span>
+                </h3>
                 <div className="space-y-3">
-                  {weekSchedule[dayIndex].map((medicine) => (
+                  {weekSchedule[dayIndex].map((occurrence) => (
                     <button
-                      key={`${day}-${medicine.id}`}
+                      key={occurrence.id}
                       type="button"
-                      onClick={() => setSelectedMedicine(medicine)}
-                      className={`h-[50px] w-full rounded-[11px] border px-2 text-[12px] font-extrabold text-white/90 transition hover:bg-white/12 ${
-                        medicineStyles[medicine.colorIndex]
-                      }`}
+                      onClick={() => openOccurrence(occurrence)}
+                      className={`min-h-[58px] w-full cursor-pointer rounded-[11px] border px-2 py-2 text-left text-[11px] font-extrabold text-white/90 transition hover:-translate-y-0.5 hover:bg-white/12 ${
+                        selectedOccurrence?.id === occurrence.id ? "ring-2 ring-white/85" : ""
+                      } ${medicineStyles[occurrence.colorIndex]}`}
                     >
-                      <span className="line-clamp-2">
-                        {medicine.name}
-                        {medicine.timesPerDay > 1 ? ` ${medicine.timesPerDay}x/day` : ""}
-                      </span>
+                      <span className="line-clamp-1">{occurrence.name}</span>
+                      <span className="mt-1 block text-[10px] font-bold text-white/70">{formatShortDate(occurrence.occurrenceDate)}</span>
+                      {occurrence.description ? (
+                        <span className="mt-1 line-clamp-1 text-[10px] font-normal text-white/62">{occurrence.description}</span>
+                      ) : null}
                     </button>
                   ))}
+                  {weekSchedule[dayIndex].length === 0 ? (
+                    <div className="min-h-[58px] rounded-[11px] border border-white/15 px-2 py-2 text-center text-[10px] text-white/35">
+                      No dose
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -777,19 +1145,17 @@ export function PatientTreatmentPlanPage() {
               </label>
               <label className="flex items-center gap-2 text-[11px] text-white/75">
                 duration:
-                <select
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
                   value={medicineForm.durationDays}
                   onChange={(event) =>
                     setMedicineForm((current) => ({ ...current, durationDays: Number(event.target.value) }))
                   }
                   className={fieldClass("w-[110px]")}
-                >
-                  {durationOptions.map((days) => (
-                    <option key={days} value={days}>
-                      {days} days
-                    </option>
-                  ))}
-                </select>
+                />
+                days
               </label>
               <div className="flex items-center gap-2 text-[11px] text-white/75">
                 Color:
@@ -817,69 +1183,91 @@ export function PatientTreatmentPlanPage() {
         </ModalShell>
       ) : null}
 
-      {selectedMedicine ? (
-        <ModalShell title="view medicine" onClose={() => setSelectedMedicine(null)}>
+      {selectedOccurrence ? (
+        <ModalShell title="medication occurrence" onClose={() => setSelectedOccurrence(null)}>
           <div className="grid gap-8 md:grid-cols-[1fr_1px_1fr]">
-            <div className="space-y-8 px-6">
+            <div className="space-y-5 px-6">
               <h2 className="text-[13px] font-extrabold">Details:</h2>
-              <p className="text-[13px] font-extrabold">Name: {selectedMedicine.name}</p>
-              <p className="text-[13px] font-extrabold">Description: {selectedMedicine.description || "No description"}</p>
+              <p className="text-[13px] font-extrabold">Name: {selectedOccurrence.name}</p>
+              <p className="text-[13px] font-extrabold">Date: {formatShortDate(selectedOccurrence.occurrenceDate)}</p>
+              <p className="text-[13px] font-extrabold">
+                Description: {selectedOccurrence.description || "No description"}
+              </p>
+              {selectedOccurrence.medicine.source !== "custom" ? (
+                <p className="rounded-md border border-white/25 bg-white/10 px-3 py-2 text-[11px] text-white/70">
+                  This occurrence comes from a dentist treatment plan. Patient editing is available for patient-created
+                  schedules only.
+                </p>
+              ) : null}
             </div>
             <div className="bg-white/35" />
             <div className="space-y-4">
-              <h2 className="text-[14px] font-extrabold">Details:</h2>
-              <p className="text-[11px] text-white/75">days of the week:</p>
-              <div className="flex flex-wrap gap-1">
-                {weekDays.map((day, index) => (
-                  <span
-                    key={day}
-                    className={`rounded-md border border-white/70 px-2 py-1 text-[9px] font-bold ${
-                      selectedMedicine.days.includes(index) ? "bg-white text-[#555]" : "bg-white/10 text-white"
-                    }`}
-                  >
-                    {day}
-                  </span>
-                ))}
-              </div>
-              <p className="text-[11px] text-white/75">starting date: {selectedMedicine.startDate || "DD/MM/YYYY"}</p>
-              <p className="text-[11px] text-white/75">duration: {selectedMedicine.durationDays} days</p>
-              <p className="text-[11px] text-white/75">times a day: {selectedMedicine.timesPerDay}</p>
-              {selectedMedicine.dosage ? <p className="text-[11px] text-white/75">dosage: {selectedMedicine.dosage}</p> : null}
+              <h2 className="text-[14px] font-extrabold">Edit this occurrence:</h2>
+              <label className="grid grid-cols-[82px_1fr] items-center gap-2 text-[11px] text-white/75">
+                Name:
+                <input
+                  value={occurrenceForm.name}
+                  onChange={(event) => setOccurrenceForm((current) => ({ ...current, name: event.target.value }))}
+                  disabled={selectedOccurrence.medicine.source !== "custom"}
+                  className={fieldClass()}
+                />
+              </label>
+              <label className="grid grid-cols-[82px_1fr] items-center gap-2 text-[11px] text-white/75">
+                Description:
+                <input
+                  value={occurrenceForm.description}
+                  onChange={(event) =>
+                    setOccurrenceForm((current) => ({ ...current, description: event.target.value }))
+                  }
+                  disabled={selectedOccurrence.medicine.source !== "custom"}
+                  className={fieldClass()}
+                />
+              </label>
               <div className="flex items-center gap-2 text-[11px] text-white/75">
-                Color: <span className={`h-3 w-3 rounded-full ${colorDots[selectedMedicine.colorIndex]}`} />
+                Color:
+                <div className="flex gap-2">
+                  {colorDots.map((color, index) => (
+                    <button
+                      key={color}
+                      type="button"
+                      disabled={selectedOccurrence.medicine.source !== "custom"}
+                      onClick={() => setOccurrenceForm((current) => ({ ...current, colorIndex: index }))}
+                      className={`h-3 w-3 rounded-full ${color} ${
+                        occurrenceForm.colorIndex === index ? "ring-2 ring-white" : ""
+                      } disabled:opacity-45`}
+                      aria-label={`Color ${index + 1}`}
+                    />
+                  ))}
+                </div>
               </div>
-              <div className="flex justify-end pt-4">
-                {selectedMedicine.source === "custom" ? (
+              <div className="flex flex-wrap justify-end gap-3 pt-4">
+                {selectedOccurrence.medicine.source === "custom" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={deleteSelectedOccurrence}
+                      className="inline-flex items-center gap-2 rounded-lg border border-white/60 px-4 py-2 text-[12px] font-bold text-white transition hover:bg-white/10"
+                    >
+                      <Trash2 size={14} />
+                      Delete date
+                    </button>
+                    <button
+                      type="button"
+                      onClick={saveSelectedOccurrenceEdit}
+                      className="inline-flex items-center gap-2 rounded-lg border border-white/60 px-4 py-2 text-[12px] font-bold text-white transition hover:bg-white/10"
+                    >
+                      <Edit3 size={14} />
+                      Save edit
+                    </button>
+                  </>
+                ) : null}
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (!token) {
-                        return;
-                      }
-                      try {
-                        const scheduleId = selectedMedicine.id.replace("schedule-", "");
-                        await apiRequest<ApiEnvelope<{ deleted: boolean }>>(`/patients/me/medication-schedules/${scheduleId}`, {
-                          method: "DELETE",
-                          token,
-                        });
-                        setCustomMedicines((current) => current.filter((medicine) => medicine.id !== selectedMedicine.id));
-                        setSelectedMedicine(null);
-                      } catch (requestError) {
-                        setError(requestError instanceof Error ? requestError.message : "Failed to delete medicine.");
-                      }
-                    }}
-                    className="mr-3 rounded-lg border border-white/60 px-5 py-2 text-[12px] font-bold text-white"
+                    onClick={() => setSelectedOccurrence(null)}
+                    className="rounded-lg bg-white px-5 py-2 text-[12px] font-bold text-[#333]"
                   >
-                    Delete
+                    Close
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => setSelectedMedicine(null)}
-                  className="rounded-lg bg-white px-5 py-2 text-[12px] font-bold text-[#333]"
-                >
-                  Confirm
-                </button>
               </div>
             </div>
           </div>

@@ -9,17 +9,59 @@
 
 ## Recent Work (latest first)
 
+### Ratings, locations, and active admin dentist/clinic management
+- Phase 1 and Phase 2 doctor/clinic ratings and location foundations are in place. `doctor_ratings` and `clinic_ratings` keep one patient rating per target through unique `(patient_id, dentist_id)` and `(patient_id, clinic_id)` keys.
+- Patient rating writes are backend-enforced upserts. Doctor rating eligibility requires at least one completed appointment with that dentist; clinic rating eligibility requires a completed appointment whose slot belongs to that clinic.
+- Rating writes accept integer `1..5` plus optional comment. Public doctor and clinic reads expose backend-computed `rating_average` and `rating_count` with no-rating fallbacks.
+- Clinics and dentists have nullable admin-managed `address_label`, `latitude`, `longitude`, and `google_place_id`. Admin location fields use Google Places when available and keep manual address/coordinate entry usable when the key or Places library is unavailable.
+- Dentist effective location is ownership-aware: dentists assigned to a clinic inherit the clinic location, and admin assignment clears dentist-specific location values. Dentists with no clinic use their custom dentist location.
+- Active admin clinic management is `/admin/clinics` through `DevClinicsPage`; inline create/edit supports clinic location fields and shows available location/rating context.
+- Active admin user management is `/admin/users` through `DevUsersPage`; dentist create/edit supports clinic assignment, license, specialization, bio, active state, and inherited-versus-custom location behavior.
+- Patient appointment cards expose rating actions on completed appointments and use the Phase 1 upsert endpoints. Current known issue: clinic aggregate display updates as expected, but doctor rating saves can still fail to update/display the doctor aggregate card correctly in the patient appointments UI.
+- Required existing migrations for this current ratings/location plus medication occurrence state are listed under Deployment Status below.
+
+### Patient Treatment Planning calendar occurrence controls
+- Patient Treatment Planning medication schedules now render as real dated occurrences in a weekly calendar instead of showing every recurrence in one visible week.
+- The patient tab has visible week navigation, disables the previous arrow at Week 1, and limits forward navigation to the max week covered by medication occurrences or reserved appointments.
+- Occurrence expansion is based on `start_date`, any positive integer `duration_days`, and selected weekday codes. The end date is `start_date + duration_days - 1`, so schedules no longer need to be multiples of seven days.
+- Date-only helpers are used in the frontend to avoid local/UTC off-by-one shifts when expanding and rendering medication dates.
+- Medication boxes show the schedule/occurrence name, actual occurrence date, optional description, hover affordance, and selected state.
+- Deleting a medication box now deletes only that occurrence date. Editing a medication box edits only that occurrence date. Other dates in the recurrence series remain unchanged after refresh.
+- Recurrence series remain in `medication_schedules`. Per-date exceptions are stored in `medication_schedule_occurrence_overrides` with `(schedule_id, occurrence_date)` uniqueness and `action='deleted'|'edited'` plus optional override fields.
+- The patient summary card is dynamic: empty state says no medication schedules exist; populated state shows active schedule count, coverage range from generated occurrences, and next upcoming dose.
+- Reserved appointments remain in the Treatment Planning tab and are sorted/formatted by actual date/time.
+- Validation now covers empty schedule name, missing weekdays, non-positive/invalid `duration_days`, invalid `start_date`, invalid weekday values, occurrence date outside the schedule range, invalid schedule id, and patient ownership.
+- Existing databases must apply `OdontoX/backend/config/create-medication-schedule-occurrence-overrides.sql`. Docker first-run compatibility includes the table through `OdontoX/docker/mysql/10-compat-migrations.sql`, but existing Docker volumes still need manual migration.
+- Doctor AI, Patient AI chatbot, Customer Care AI, Recommendations, Scheduling Assistant, X-ray pipeline, PDF/export, and unrelated dashboards/pages were not part of this Treatment Planning change.
+
+### Doctor Patients merged search
+- Dentist Patients search now merges local page data with backend registered-patient lookup results and de-duplicates results before display.
+- Assigned dentists can search registered patients in their own clinic and registered patients that are not assigned to any clinic, supporting invite/assignment workflows without hiding eligible unassigned patients.
+- Unassigned dentists still receive the safe no-clinic response (`meta.search_unavailable_reason = clinic_unassigned`) and the frontend shows a friendly notice instead of a hard error.
+- Searchable/displayed fields include safe patient identity/contact fields exposed by the backend/local rows, such as name, email, phone, date of birth when available, and clinic/assignment context where present.
+- No database schema change was required for the merged search behavior.
+
+### Doctor AI medication safety and red-flag polish
+- Doctor AI clinical chat remains a doctor-only clinical decision-support flow through the dentist-scoped backend namespace and Python `POST /ai/doctor-chat-rag`; it does not use patient `/ai/chat-rag`, `/ai/chat-rag/stream`, patient prompts, or patient chat storage.
+- The Doctor AI path now has Doctor-specific deterministic medication safety before RAG/LLM. Requests for exact antibiotics, medication names, dosages, prescription instructions, or patient-specific regimens return a safety refusal with a clinical decision framework instead of medication details.
+- Doctor AI also applies a Doctor-specific post-generation medication sanitizer. If generated text contains common medication names, dosages, frequencies, or prescription instructions, those lines are removed and replaced with a safe in-person clinician/local-guideline note.
+- Doctor AI red-flag handling now prioritizes facial swelling + fever + difficulty swallowing as an urgent escalation pattern. The response starts with emergency/oral-maxillofacial evaluation, gives a brief rationale, then covers stabilization-focused exam/imaging, source control/drainage consideration, and medication selection only through in-person clinician judgment and local guidelines.
+- Red-flag responses are de-duplicated so the canonical urgent escalation and after-stabilization plan are not repeated by later LLM paragraphs. Genuinely new non-duplicative details can remain.
+- Doctor AI keeps out-of-domain refusal for non-dental clinical requests such as coding and remains multilingual: Arabic doctor questions receive Arabic clinical responses, English questions receive English responses, and mixed-language questions follow the dominant language.
+- Clinical reasoning for normal Doctor AI questions is preserved: treatment planning, differential considerations, radiographic limitations, and next clinical steps still go through RAG/LLM when they are dental/clinical and not medication-prescribing requests.
+
 ### Patient chatbot semantic router and conversational memory
 - Patient `/ai/chat-rag` and `/ai/chat-rag/stream` now share Phase 1 patient routing: deterministic medication guard, greeting/smalltalk allowance, legacy classifier fallback, conversation state, optional semantic router, RAG prompt policy, and post-generation sanitizer.
 - `PATIENT_SEMANTIC_ROUTER=false` by default. When enabled, the Python gateway uses a small LLM JSON router to choose `dental_rag`, `refuse_unrelated`, or `medication_guard` with confidence and `uses_context`.
 - Conversation state tracks `mode`, X-ray-context availability, active findings, bounded summary, latest question, follow-up intent, whether findings were already discussed, whether full findings were requested, and `concise_answer_mode`.
 - Contextual follow-ups in dental/X-ray threads inherit context. Examples validated include `هل حالتي خطيرة؟`, `شو أعمل؟`, `هل أراجع طبيب؟`, and `شو الخطوة الجاية؟`.
 - X-ray follow-ups use concise-answer mode to avoid repeating full findings, counts, and repeated AI disclaimers unless the user explicitly asks for full details such as `اشرح كل النتائج` or `what were the findings`.
+- Patient tone polish is prompt-level and response-policy-only: answers are expected to be concise, natural, calm, practical, patient-friendly, less repetitive, and conversational in Arabic/English while preserving safety.
+- Mixed-language handling remains heuristic but now favors the dominant language while tolerating Arabic dialect. Arabic input should get Arabic output; English input should get English output.
 - Clearly unrelated requests such as `write code for me` remain blocked even after dental context.
 - Medication requests such as `شو دواء وجع الاسنان` are guarded before RAG and return a medication safety refusal.
 - Python streaming remains buffered SSE: full model output is accumulated, medication/final-diagnosis sanitizers run, and only sanitized output is emitted.
 - Backend streaming now preserves non-empty frontend `chat_history` when DB history is empty, persists streamed user and assistant turns, and logs safe history counts/last roles only.
-- Doctor AI, Customer Care, Treatment Plan, Recommendations, Scheduling, X-ray analysis, and PDF/export behavior were not changed.
 - Remaining limitations: the legacy heuristic gate remains as fallback, follow-up intent uses lightweight patterns, language detection is heuristic, and semantic routing requires `OPENAI_API_KEY`.
 
 ### Configurable RAG startup warmup
@@ -309,6 +351,7 @@ Current Phase B:
 ## Active Bugs / Open Risks
 - Backend smoke test (`npm run smoke`) requires the backend + gateway to be running first (otherwise `ECONNREFUSED`).
 - Chat and scheduling providers intentionally fall back to mock on integration errors (`OdontoX/backend/src/modules/ai/providers/chatbot.provider.js:35-37`, `scheduling.provider.js:21-24`). Treatment-plan provider does the same when `ALLOW_MOCK_AI_FALLBACK=true`.
+- Doctor rating upserts are implemented, but the doctor aggregate card in patient appointments still needs follow-up verification/fix after save/refresh; clinic rating aggregate display is working.
 
 ## Deployment Status
 - Docker Compose support is present for reproducible local full-stack startup and is additive; it does not replace local non-Docker development.
@@ -316,6 +359,11 @@ Current Phase B:
 - Service Dockerfiles: `OdontoX/backend/Dockerfile`, `OdontoX/frontend/Dockerfile`, and `python_ai_gateway/Dockerfile`.
 - Frontend container uses nginx static serving with runtime env injection through `OdontoX/frontend/nginx.conf`, `OdontoX/frontend/public/env.js`, `OdontoX/frontend/public/env.template.js`, and `OdontoX/frontend/docker-entrypoint.d/40-odontox-env.sh`.
 - MySQL first-run compatibility init is captured in `OdontoX/docker/mysql/10-compat-migrations.sql`.
+- Existing databases need these additive migration files for the latest documented work before relying on those features:
+  - `OdontoX/backend/config/add-dentist-clinic-location.sql`
+  - `OdontoX/backend/config/create-doctor-clinic-ratings.sql`
+  - `OdontoX/backend/config/create-medication-schedule-occurrence-overrides.sql`
+  - `OdontoX/backend/config/alter-medication-schedules-days-of-week.sql`
 - Compose persists MySQL, backend uploads, Chroma/RAG data, scheduling fallback state, and local mail outbox through named volumes.
 - Internal service URLs use Docker service names: backend to Python gateway uses `http://odontox-python-gateway:8001`, backend to MySQL uses `odontox-mysql:3306`, and Python scheduling callbacks use `http://odontox-backend:5000/api/internal`.
 - Docker startup: `cp .env.example .env`, then `docker compose --env-file .env up --build`.
@@ -331,6 +379,7 @@ Current Phase B:
 - Streaming RAG is feature-flagged (`STREAM_RAG`); on by default in `.env` but disable-able for rollback.
 - Agent persistence enhancements not evidenced in live service code. **Needs Verification** if external infra adds this.
 - FE does not yet render the new treatment-plan roadmap fields (`session_plan`, `clinical_reasoning`, etc.) — the existing `ai_report` + `daily_schedule` rendering still works thanks to backward compatibility.
+- Ratings/location next steps remain intentionally outside the completed phases: optional patient-private saved-rating GET support (Phase 2.5), LangGraph proximity scheduling (Phase 3), patient location permission/input, nearest doctor/clinic search, and distance/rating/specialty ranking.
 
 ## Production Readiness Summary
 - Core implementation exists for auth, booking, chat, xray analysis, reports, treatment-plan suggestion, and scheduling.

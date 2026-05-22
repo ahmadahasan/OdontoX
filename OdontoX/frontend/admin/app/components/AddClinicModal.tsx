@@ -1,32 +1,52 @@
 import { useState } from 'react';
 import svgPaths from '../../imports/AddMedicine/svg-awcf6vz9sb';
+import { emptyLocationValue, LocationFields, LocationValue, toLocationPayload, validateLocationValue } from './LocationFields';
 
 interface AddClinicModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAdd: (clinic: { name: string; address: string; phone: string; linkedinUrl?: string; facebookUrl?: string; instagramUrl?: string }) => void;
+  onAdd: (clinic: {
+    name: string;
+    phone: string;
+    linkedinUrl?: string;
+    facebookUrl?: string;
+    instagramUrl?: string;
+    address_label?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    google_place_id?: string | null;
+  }) => Promise<void>;
 }
 
 export function AddClinicModal({ isOpen, onClose, onAdd }: AddClinicModalProps) {
   const [name, setName] = useState('');
-  const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [linkedinUrl, setLinkedinUrl] = useState('');
   const [facebookUrl, setFacebookUrl] = useState('');
   const [instagramUrl, setInstagramUrl] = useState('');
+  const [location, setLocation] = useState<LocationValue>(emptyLocationValue);
+  const [locationError, setLocationError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (name && address && phone) {
-      onAdd({ name, address, phone, linkedinUrl, facebookUrl, instagramUrl });
-      setName('');
-      setAddress('');
-      setPhone('');
-      setLinkedinUrl('');
-      setFacebookUrl('');
-      setInstagramUrl('');
+    const nextLocationError = validateLocationValue(location);
+    setLocationError(nextLocationError);
+    if (name && phone && !nextLocationError && !submitting) {
+      setSubmitting(true);
+      try {
+        await onAdd({ name, phone, linkedinUrl, facebookUrl, instagramUrl, ...toLocationPayload(location) });
+        setName('');
+        setPhone('');
+        setLinkedinUrl('');
+        setFacebookUrl('');
+        setInstagramUrl('');
+        setLocation(emptyLocationValue());
+      } finally {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -56,21 +76,6 @@ export function AddClinicModal({ isOpen, onClose, onAdd }: AddClinicModalProps) 
               required
               className="flex-1 bg-transparent border border-white rounded-[8px] px-4 py-2 text-white placeholder-[rgba(255,255,255,0.5)] font-['Inter:Light',sans-serif] font-light text-[15px] focus:outline-none"
               placeholder="Enter clinic name"
-            />
-          </div>
-
-          {/* Address */}
-          <div className="flex items-center gap-4">
-            <label className="font-['Inter:Bold',sans-serif] font-bold text-[19px] text-white w-[140px]">
-              Address:
-            </label>
-            <input
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              required
-              className="flex-1 bg-transparent border border-white rounded-[8px] px-4 py-2 text-white placeholder-[rgba(255,255,255,0.5)] font-['Inter:Light',sans-serif] font-light text-[15px] focus:outline-none"
-              placeholder="Enter clinic address"
             />
           </div>
 
@@ -107,16 +112,18 @@ export function AddClinicModal({ isOpen, onClose, onAdd }: AddClinicModalProps) 
               />
             </div>
           ))}
+          <LocationFields value={location} onChange={setLocation} disabled={submitting} error={locationError} />
         </form>
 
         {/* Confirm Button */}
         <button
           type="submit"
           form="add-clinic-form"
-          className="absolute bottom-[60px] right-[60px] bg-white px-[16px] py-[12px] rounded-[12px] cursor-pointer hover:bg-[rgba(255,255,255,0.9)] transition-colors"
+          disabled={submitting}
+          className="absolute bottom-[60px] right-[60px] bg-white px-[16px] py-[12px] rounded-[12px] cursor-pointer hover:bg-[rgba(255,255,255,0.9)] transition-colors disabled:cursor-wait disabled:opacity-60"
         >
           <span className="font-['Inter:Medium',sans-serif] font-medium text-[18px] text-[#1e1e1e] tracking-[-0.09px]">
-            Confirm
+            {submitting ? 'Saving...' : 'Confirm'}
           </span>
         </button>
       </div>

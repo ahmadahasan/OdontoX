@@ -108,6 +108,31 @@ When enabled, the router needs `OPENAI_API_KEY`. If unavailable, invalid, or
 low-confidence, the gateway falls back to the current classifier and context
 rules. Medication requests remain deterministic and do not depend on this flag.
 
+## Existing Database Migrations
+Existing MySQL databases need additive migrations applied manually when they
+predate the current schema. Fresh databases initialized from the current schema
+or first-run Docker init already include the compatibility shape.
+
+Required migration files for currently documented completed work:
+
+```text
+OdontoX/backend/config/create-appointment-booking-otps.sql
+OdontoX/backend/config/alter-appointment-booking-otps-email-delivery.sql
+OdontoX/backend/config/alter-chat-sessions-doctor-ai-pinning.sql
+OdontoX/backend/config/add-dentist-clinic-location.sql
+OdontoX/backend/config/create-doctor-clinic-ratings.sql
+OdontoX/backend/config/create-medication-schedule-occurrence-overrides.sql
+OdontoX/backend/config/alter-medication-schedules-days-of-week.sql
+```
+
+Patient Treatment Planning occurrence-level edit/delete does not require a new
+environment variable, but it does require
+`medication_schedule_occurrence_overrides`. Without that table, selected
+occurrence edits/deletes cannot persist after refresh.
+
+Docker note: MySQL init scripts run only for an empty `odontox_mysql_data`
+volume. Existing Docker volumes still need the migration SQL applied manually.
+
 ## Doctor agent
 Doctor-agent runtime config is loaded deterministically from
 `python_ai_gateway/.env`. The legacy/optional

@@ -2,7 +2,10 @@ const ApiError = require("../../utils/ApiError");
 const {
   ChatSession,
   Clinic,
+  ClinicRating,
+  DoctorRating,
   MedicationSchedule,
+  MedicationScheduleOccurrenceOverride,
   MedicineMaster,
   Message,
   Notification,
@@ -17,6 +20,122 @@ const {
   insertMessageRecord,
   listMessagesBySessionId,
 } = require("../messages/message.store");
+
+const MEDICATION_DAY_CODES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+const MEDICATION_DAY_TO_INDEX = MEDICATION_DAY_CODES.reduce((acc, day, index) => {
+  acc[day] = index;
+  return acc;
+}, {});
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+const parseDateOnly = (value) => {
+  const raw = String(value || "").trim();
+  if (!DATE_ONLY_PATTERN.test(raw)) {
+    return null;
+  }
+  const [year, month, day] = raw.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return date;
+};
+
+const formatDateOnly = (date) => date.toISOString().slice(0, 10);
+
+const toDateOnlyString = (value) => {
+  if (value instanceof Date) {
+    return formatDateOnly(value);
+  }
+  return String(value || "").slice(0, 10);
+};
+
+const addDaysDateOnly = (date, days) => {
+  const next = new Date(date.getTime());
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+};
+
+const normalizeDurationDays = (value) => {
+  const duration = Number(value);
+  if (!Number.isInteger(duration) || duration <= 0) {
+    throw new ApiError(400, "duration_days must be a positive integer");
+  }
+  return duration;
+};
+
+const normalizeMedicationDay = (day) => {
+  if (typeof day === "number" && Number.isInteger(day) && day >= 0 && day <= 6) {
+    return { index: day, code: MEDICATION_DAY_CODES[day] };
+  }
+
+  const raw = String(day ?? "").trim().toLowerCase();
+  if (/^[0-6]$/.test(raw)) {
+    const index = Number(raw);
+    return { index, code: MEDICATION_DAY_CODES[index] };
+  }
+  if (Object.prototype.hasOwnProperty.call(MEDICATION_DAY_TO_INDEX, raw)) {
+    return { index: MEDICATION_DAY_TO_INDEX[raw], code: raw };
+  }
+  return null;
+};
+
+const normalizeMedicationDays = (days) => {
+  if (!Array.isArray(days) || days.length === 0) {
+    throw new ApiError(400, "days is required");
+  }
+
+  const normalized = [];
+  const seen = new Set();
+  for (const day of days) {
+    const value = normalizeMedicationDay(day);
+    if (!value) {
+      throw new ApiError(400, "days must contain values from 0-6 or sun-sat");
+    }
+    if (!seen.has(value.code)) {
+      seen.add(value.code);
+      normalized.push(value);
+    }
+  }
+
+  normalized.sort((a, b) => a.index - b.index);
+  return normalized;
+};
+
+const scheduleHasOccurrence = ({ startDate, durationDays, days, occurrenceDate }) => {
+  const start = parseDateOnly(startDate);
+  const occurrence = parseDateOnly(occurrenceDate);
+  if (!start || !occurrence) {
+    return false;
+  }
+
+  const end = addDaysDateOnly(start, durationDays - 1);
+  if (occurrence < start || occurrence > end) {
+    return false;
+  }
+
+  return days.some((day) => day.index === occurrence.getUTCDay());
+};
+
+const assertScheduleHasAtLeastOneOccurrence = ({ startDate, durationDays, days }) => {
+  const start = parseDateOnly(startDate);
+  if (!start) {
+    throw new ApiError(400, "start_date must be a valid YYYY-MM-DD date");
+  }
+
+  for (let offset = 0; offset < durationDays; offset += 1) {
+    const date = addDaysDateOnly(start, offset);
+    if (days.some((day) => day.index === date.getUTCDay())) {
+      return;
+    }
+  }
+
+  throw new ApiError(400, "Selected weekdays do not occur within the selected duration");
+};
 
 const mapPatient = (patient) => ({
   user_id: Number(patient.user_id),
@@ -492,11 +611,23 @@ const mapMedicationScheduleRow = (row) => ({
   days: String(row.days_of_week || "")
     .split(",")
     .filter((day) => day !== "")
-    .map((day) => Number(day)),
-  start_date: row.start_date,
+    .map((day) => normalizeMedicationDay(day)?.index)
+    .filter((day) => Number.isInteger(day)),
+  start_date: toDateOnlyString(row.start_date),
   duration_days: Number(row.duration_days || 0),
   color: row.color || "#ff6f75",
   source: row.source,
+  overrides: [],
+});
+
+const mapMedicationScheduleOverrideRow = (row) => ({
+  id: Number(row.id),
+  schedule_id: Number(row.schedule_id),
+  occurrence_date: toDateOnlyString(row.occurrence_date),
+  action: row.action,
+  override_name: row.override_name || null,
+  override_description: row.override_description || null,
+  override_color: row.override_color || null,
 });
 
 const listMyMedicationSchedules = async ({ userId }) => {
@@ -526,7 +657,40 @@ const listMyMedicationSchedules = async ({ userId }) => {
     { replacements: { userId } }
   );
 
-  return rows.map(mapMedicationScheduleRow);
+  const schedules = rows.map(mapMedicationScheduleRow);
+  if (schedules.length === 0) {
+    return schedules;
+  }
+
+  const [overrideRows] = await sequelize.query(
+    `
+    SELECT
+      id,
+      schedule_id,
+      occurrence_date,
+      action,
+      override_name,
+      override_description,
+      override_color
+    FROM medication_schedule_occurrence_overrides
+    WHERE schedule_id IN (:scheduleIds)
+    ORDER BY occurrence_date ASC, id ASC
+    `,
+    { replacements: { scheduleIds: schedules.map((schedule) => schedule.id) } }
+  );
+
+  const overrideMap = new Map();
+  for (const row of overrideRows) {
+    const override = mapMedicationScheduleOverrideRow(row);
+    const current = overrideMap.get(override.schedule_id) || [];
+    current.push(override);
+    overrideMap.set(override.schedule_id, current);
+  }
+
+  return schedules.map((schedule) => ({
+    ...schedule,
+    overrides: overrideMap.get(schedule.id) || [],
+  }));
 };
 
 const createMyMedicationSchedule = async ({ userId, payload }) => {
@@ -535,10 +699,10 @@ const createMyMedicationSchedule = async ({ userId, payload }) => {
     throw new ApiError(400, "name is required");
   }
 
-  const days = Array.isArray(payload.days) ? payload.days : [];
-  if (days.length === 0) {
-    throw new ApiError(400, "days is required");
-  }
+  const days = normalizeMedicationDays(payload.days);
+  const durationDays = normalizeDurationDays(payload.duration_days);
+  const startDate = String(payload.start_date || "").trim();
+  assertScheduleHasAtLeastOneOccurrence({ startDate, durationDays, days });
 
   return sequelize.transaction(async (transaction) => {
     const medicine = await MedicineMaster.create(
@@ -579,9 +743,9 @@ const createMyMedicationSchedule = async ({ userId, payload }) => {
     const schedule = await MedicationSchedule.create(
       {
         prescription_item_id: item.id,
-        start_date: payload.start_date,
-        duration_days: payload.duration_days || 30,
-        days_of_week: days.map((day) => Number(day)).join(","),
+        start_date: startDate,
+        duration_days: durationDays,
+        days_of_week: days.map((day) => day.code).join(","),
         color: payload.color || "#ff6f75",
       },
       { transaction }
@@ -596,13 +760,125 @@ const createMyMedicationSchedule = async ({ userId, payload }) => {
       description: medicine.description || "",
       dosage: item.dosage || "",
       instructions: item.instructions || "",
-      days: days.map((day) => Number(day)),
+      days: days.map((day) => day.index),
       start_date: schedule.start_date,
       duration_days: Number(schedule.duration_days),
       color: schedule.color,
       source: "patient",
+      overrides: [],
     };
   });
+};
+
+const getOwnedMedicationSchedule = async ({ userId, scheduleId }) => {
+  const [rows] = await sequelize.query(
+    `
+    SELECT
+      ms.id,
+      ms.start_date,
+      ms.duration_days,
+      ms.days_of_week,
+      pr.source
+    FROM medication_schedules ms
+    JOIN prescription_items pi ON pi.id = ms.prescription_item_id
+    JOIN prescriptions pr ON pr.id = pi.prescription_id
+    WHERE ms.id = :scheduleId AND pr.patient_id = :userId
+    LIMIT 1
+    `,
+    { replacements: { scheduleId, userId } }
+  );
+
+  if (rows.length === 0) {
+    throw new ApiError(404, "Medication schedule not found");
+  }
+
+  const row = rows[0];
+  return {
+    id: Number(row.id),
+    start_date: toDateOnlyString(row.start_date),
+    duration_days: Number(row.duration_days || 0),
+    days: normalizeMedicationDays(String(row.days_of_week || "").split(",").filter(Boolean)),
+    source: row.source,
+  };
+};
+
+const assertPatientEditableScheduleOccurrence = async ({ userId, scheduleId, occurrenceDate }) => {
+  const schedule = await getOwnedMedicationSchedule({ userId, scheduleId });
+  if (schedule.source !== "patient") {
+    throw new ApiError(403, "Clinic-prescribed medicines cannot be changed by the patient");
+  }
+
+  const parsedOccurrenceDate = parseDateOnly(occurrenceDate);
+  if (!parsedOccurrenceDate) {
+    throw new ApiError(400, "occurrence_date must be a valid YYYY-MM-DD date");
+  }
+  const normalizedDate = formatDateOnly(parsedOccurrenceDate);
+
+  if (
+    !scheduleHasOccurrence({
+      startDate: schedule.start_date,
+      durationDays: schedule.duration_days,
+      days: schedule.days,
+      occurrenceDate: normalizedDate,
+    })
+  ) {
+    throw new ApiError(400, "occurrence_date is not part of this medication schedule");
+  }
+
+  return { schedule, occurrenceDate: normalizedDate };
+};
+
+const deleteMyMedicationScheduleOccurrence = async ({ userId, scheduleId, occurrenceDate }) => {
+  const checked = await assertPatientEditableScheduleOccurrence({ userId, scheduleId, occurrenceDate });
+
+  await MedicationScheduleOccurrenceOverride.upsert({
+    schedule_id: Number(scheduleId),
+    occurrence_date: checked.occurrenceDate,
+    action: "deleted",
+    override_name: null,
+    override_description: null,
+    override_color: null,
+    created_at: new Date(),
+    updated_at: new Date(),
+  });
+
+  return {
+    schedule_id: Number(scheduleId),
+    occurrence_date: checked.occurrenceDate,
+    action: "deleted",
+  };
+};
+
+const editMyMedicationScheduleOccurrence = async ({ userId, scheduleId, occurrenceDate, payload }) => {
+  const checked = await assertPatientEditableScheduleOccurrence({ userId, scheduleId, occurrenceDate });
+  const overrideName = typeof payload.name === "undefined" ? null : String(payload.name || "").trim();
+  const overrideDescription =
+    typeof payload.description === "undefined" ? null : String(payload.description || "").trim();
+  const overrideColor = typeof payload.color === "undefined" ? null : String(payload.color || "").trim();
+
+  if (!overrideName && !overrideDescription && !overrideColor) {
+    throw new ApiError(400, "At least one override field is required");
+  }
+
+  await MedicationScheduleOccurrenceOverride.upsert({
+    schedule_id: Number(scheduleId),
+    occurrence_date: checked.occurrenceDate,
+    action: "edited",
+    override_name: overrideName || null,
+    override_description: overrideDescription || null,
+    override_color: overrideColor || null,
+    created_at: new Date(),
+    updated_at: new Date(),
+  });
+
+  return {
+    schedule_id: Number(scheduleId),
+    occurrence_date: checked.occurrenceDate,
+    action: "edited",
+    override_name: overrideName || null,
+    override_description: overrideDescription || null,
+    override_color: overrideColor || null,
+  };
 };
 
 const deleteMyMedicationSchedule = async ({ userId, scheduleId }) => {
@@ -809,6 +1085,112 @@ const getMyXrayReviewRequest = async ({ userId, xrayId }) => {
   };
 };
 
+const normalizeRatingPayload = ({ targetId, targetName, rating, comment }) => {
+  const normalizedTargetId = Number(targetId);
+  if (!Number.isSafeInteger(normalizedTargetId) || normalizedTargetId <= 0) {
+    throw new ApiError(400, `${targetName} id must be a positive integer`);
+  }
+
+  const normalizedRating = Number(rating);
+  if (!Number.isInteger(normalizedRating) || normalizedRating < 1 || normalizedRating > 5) {
+    throw new ApiError(400, "rating must be an integer from 1 to 5");
+  }
+
+  if (typeof comment !== "undefined" && comment !== null && typeof comment !== "string") {
+    throw new ApiError(400, "comment must be a string or null");
+  }
+
+  return {
+    targetId: normalizedTargetId,
+    rating: normalizedRating,
+    comment: typeof comment === "string" ? comment.trim() || null : null,
+  };
+};
+
+const hasCompletedDoctorAppointment = async ({ userId, dentistId }) => {
+  const [rows] = await sequelize.query(
+    `SELECT a.id
+       FROM appointments a
+      WHERE a.patient_id = :userId
+        AND a.dentist_id = :dentistId
+        AND a.status = 'completed'
+      LIMIT 1`,
+    { replacements: { userId, dentistId } }
+  );
+  return rows.length > 0;
+};
+
+const hasCompletedClinicAppointment = async ({ userId, clinicId }) => {
+  const [rows] = await sequelize.query(
+    `SELECT a.id
+       FROM appointments a
+       JOIN time_slots ts ON ts.id = a.slot_id
+      WHERE a.patient_id = :userId
+        AND ts.clinic_id = :clinicId
+        AND a.status = 'completed'
+      LIMIT 1`,
+    { replacements: { userId, clinicId } }
+  );
+  return rows.length > 0;
+};
+
+const saveRating = async ({ Model, where, values }) => {
+  const [record, created] = await Model.findOrCreate({
+    where,
+    defaults: { ...where, ...values, created_at: new Date(), updated_at: new Date() },
+  });
+
+  if (!created) {
+    await record.update({ ...values, updated_at: new Date() });
+  }
+
+  return {
+    id: Number(record.id),
+    ...Object.fromEntries(Object.entries(where).map(([key, value]) => [key, Number(value)])),
+    rating: Number(values.rating),
+    comment: values.comment,
+    state: created ? "created" : "updated",
+  };
+};
+
+const putMyDoctorRating = async ({ userId, dentistId, rating, comment }) => {
+  const normalized = normalizeRatingPayload({
+    targetId: dentistId,
+    targetName: "dentist",
+    rating,
+    comment,
+  });
+
+  if (!(await hasCompletedDoctorAppointment({ userId, dentistId: normalized.targetId }))) {
+    throw new ApiError(403, "A completed appointment with this doctor is required to rate them");
+  }
+
+  return saveRating({
+    Model: DoctorRating,
+    where: { patient_id: userId, dentist_id: normalized.targetId },
+    values: { rating: normalized.rating, comment: normalized.comment },
+  });
+};
+
+const putMyClinicRating = async ({ userId, clinicId, rating, comment }) => {
+  const normalized = normalizeRatingPayload({
+    targetId: clinicId,
+    targetName: "clinic",
+    rating,
+    comment,
+  });
+
+  if (!(await hasCompletedClinicAppointment({ userId, clinicId: normalized.targetId }))) {
+    throw new ApiError(403, "A completed appointment at this clinic is required to rate it");
+  }
+
+  return saveRating({
+    Model: ClinicRating,
+    where: { patient_id: userId, clinic_id: normalized.targetId },
+    values: { rating: normalized.rating, comment: normalized.comment },
+  });
+};
+
 module.exports = {
   listPatients,
   getPatientByUserId,
@@ -825,7 +1207,11 @@ module.exports = {
   sendMyClinicMessage,
   requestXrayReview,
   getMyXrayReviewRequest,
+  putMyDoctorRating,
+  putMyClinicRating,
   listMyMedicationSchedules,
   createMyMedicationSchedule,
   deleteMyMedicationSchedule,
+  deleteMyMedicationScheduleOccurrence,
+  editMyMedicationScheduleOccurrence,
 };

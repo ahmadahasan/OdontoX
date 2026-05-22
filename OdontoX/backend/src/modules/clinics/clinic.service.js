@@ -1,12 +1,22 @@
 const ApiError = require("../../utils/ApiError");
 const { Clinic, ClinicPhone, Dentist, Patient, User } = require("../../models");
+const { emptyAggregate, getClinicRatingAggregates } = require("../../services/rating-aggregates.service");
+const { normalizeLocationFields } = require("../../utils/location");
 
-const mapClinic = (clinic) => ({
+const toCoordinate = (value) => (value === null || typeof value === "undefined" ? null : Number(value));
+
+const mapClinic = (clinic, rating = emptyAggregate()) => ({
   id: Number(clinic.id),
   name: clinic.name,
   linkedin_url: clinic.linkedin_url,
   facebook_url: clinic.facebook_url,
   instagram_url: clinic.instagram_url,
+  address_label: clinic.address_label || null,
+  latitude: toCoordinate(clinic.latitude),
+  longitude: toCoordinate(clinic.longitude),
+  google_place_id: clinic.google_place_id || null,
+  rating_average: rating.rating_average,
+  rating_count: rating.rating_count,
   created_at: clinic.created_at,
   phones: (clinic.phones || []).map((phone) => ({
     id: Number(phone.id),
@@ -38,17 +48,31 @@ const listClinics = async () => {
     ],
   });
 
-  return clinics.map(mapClinic);
+  const ratings = await getClinicRatingAggregates(clinics.map((clinic) => clinic.id));
+  return clinics.map((clinic) => mapClinic(clinic, ratings.get(Number(clinic.id))));
 };
 
-const getClinicById = async (clinicId) => mapClinic(await getClinicRecord(clinicId));
+const getClinicById = async (clinicId) => {
+  const clinic = await getClinicRecord(clinicId);
+  const ratings = await getClinicRatingAggregates([clinic.id]);
+  return mapClinic(clinic, ratings.get(Number(clinic.id)));
+};
 
-const createClinic = async ({ name, phones = [], linkedin_url = null, facebook_url = null, instagram_url = null }) => {
+const createClinic = async ({
+  name,
+  phones = [],
+  linkedin_url = null,
+  facebook_url = null,
+  instagram_url = null,
+  ...locationPayload
+}) => {
+  const location = normalizeLocationFields(locationPayload);
   const clinic = await Clinic.create({
     name,
     linkedin_url: linkedin_url || null,
     facebook_url: facebook_url || null,
     instagram_url: instagram_url || null,
+    ...location,
     created_at: new Date(),
   });
 
@@ -64,13 +88,15 @@ const createClinic = async ({ name, phones = [], linkedin_url = null, facebook_u
   return getClinicById(clinic.id);
 };
 
-const updateClinic = async ({ clinicId, name, linkedin_url, facebook_url, instagram_url }) => {
+const updateClinic = async ({ clinicId, name, linkedin_url, facebook_url, instagram_url, ...locationPayload }) => {
   const clinic = await getClinicRecord(clinicId);
+  const location = normalizeLocationFields(locationPayload);
   await clinic.update({
     name,
     linkedin_url: typeof linkedin_url === "undefined" ? clinic.linkedin_url : linkedin_url || null,
     facebook_url: typeof facebook_url === "undefined" ? clinic.facebook_url : facebook_url || null,
     instagram_url: typeof instagram_url === "undefined" ? clinic.instagram_url : instagram_url || null,
+    ...location,
   });
   return getClinicById(clinicId);
 };
@@ -116,7 +142,7 @@ const deleteClinicPhone = async ({ clinicId, phoneId }) => {
 };
 
 const listClinicDentists = async (clinicId) => {
-  await getClinicRecord(clinicId);
+  const clinic = await getClinicRecord(clinicId);
 
   const dentists = await Dentist.findAll({
     where: { clinic_id: clinicId },
@@ -133,6 +159,10 @@ const listClinicDentists = async (clinicId) => {
     linkedin_url: dentist.linkedin_url,
     facebook_url: dentist.facebook_url,
     instagram_url: dentist.instagram_url,
+    address_label: clinic.address_label || null,
+    latitude: toCoordinate(clinic.latitude),
+    longitude: toCoordinate(clinic.longitude),
+    google_place_id: clinic.google_place_id || null,
     invitation_sent_at: dentist.invitation_sent_at,
     onboarding_completed_at: dentist.onboarding_completed_at,
     full_name: dentist.user?.full_name || null,

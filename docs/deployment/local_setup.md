@@ -88,6 +88,8 @@ intentionally a 1:1 mirror of it (langchain 0.3.x + `langchain-chroma` +
 - **Treatment Plan booking OTP** requires the booking OTP table and email-delivery columns. Apply:
   - `OdontoX/backend/config/create-appointment-booking-otps.sql`
   - `OdontoX/backend/config/alter-appointment-booking-otps-email-delivery.sql`
+- **Patient Treatment Planning occurrence edit/delete** requires per-occurrence override storage. Apply:
+  - `OdontoX/backend/config/create-medication-schedule-occurrence-overrides.sql`
 - **PostgreSQL** is required only if `BOOKING_VIA_AGENT_ENABLED=true` or `AGENT_USE_MYSQL_READTHROUGH=false` — that's where the scheduling agent's local tables live (`DATABASE_URL` in `python_ai_gateway/.env`).
 - **Scheduling Assistant clinic data** should use OdontoX MySQL read-through for normal local/dev runtime:
   - `AGENT_USE_MYSQL_READTHROUGH=true`

@@ -23,6 +23,7 @@ DROP TABLE IF EXISTS notifications;
 DROP TABLE IF EXISTS appointments;
 DROP TABLE IF EXISTS time_slots;
 DROP TABLE IF EXISTS schedules;
+DROP TABLE IF EXISTS medication_schedule_occurrence_overrides;
 DROP TABLE IF EXISTS medication_schedules;
 DROP TABLE IF EXISTS prescription_items;
 DROP TABLE IF EXISTS medicines_master;
@@ -82,6 +83,10 @@ CREATE TABLE clinics (
   linkedin_url VARCHAR(500) NULL,
   facebook_url VARCHAR(500) NULL,
   instagram_url VARCHAR(500) NULL,
+  address_label VARCHAR(255) NULL,
+  latitude DECIMAL(10,7) NULL,
+  longitude DECIMAL(10,7) NULL,
+  google_place_id VARCHAR(255) NULL,
   created_at DATETIME NULL,
   created_by BIGINT NULL,
   PRIMARY KEY (id),
@@ -107,6 +112,10 @@ CREATE TABLE dentists (
   linkedin_url VARCHAR(500) NULL,
   facebook_url VARCHAR(500) NULL,
   instagram_url VARCHAR(500) NULL,
+  address_label VARCHAR(255) NULL,
+  latitude DECIMAL(10,7) NULL,
+  longitude DECIMAL(10,7) NULL,
+  google_place_id VARCHAR(255) NULL,
   invitation_token_hash VARCHAR(64) NULL,
   invitation_sent_at DATETIME NULL,
   onboarding_completed_at DATETIME NULL,
@@ -127,6 +136,38 @@ CREATE TABLE patients (
   CONSTRAINT fk_patients_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   CONSTRAINT fk_patients_clinic FOREIGN KEY (clinic_id) REFERENCES clinics(id) ON DELETE SET NULL,
   CONSTRAINT fk_patients_assigned_by FOREIGN KEY (assigned_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE doctor_ratings (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  patient_id BIGINT NOT NULL,
+  dentist_id BIGINT NOT NULL,
+  rating TINYINT NOT NULL,
+  comment TEXT NULL,
+  created_at DATETIME NULL,
+  updated_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_doctor_ratings_patient_dentist (patient_id, dentist_id),
+  KEY idx_doctor_ratings_dentist_id (dentist_id),
+  KEY idx_doctor_ratings_patient_id (patient_id),
+  CONSTRAINT fk_doctor_ratings_patient FOREIGN KEY (patient_id) REFERENCES users(id),
+  CONSTRAINT fk_doctor_ratings_dentist FOREIGN KEY (dentist_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE clinic_ratings (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  patient_id BIGINT NOT NULL,
+  clinic_id BIGINT NOT NULL,
+  rating TINYINT NOT NULL,
+  comment TEXT NULL,
+  created_at DATETIME NULL,
+  updated_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_clinic_ratings_patient_clinic (patient_id, clinic_id),
+  KEY idx_clinic_ratings_clinic_id (clinic_id),
+  KEY idx_clinic_ratings_patient_id (patient_id),
+  CONSTRAINT fk_clinic_ratings_patient FOREIGN KEY (patient_id) REFERENCES users(id),
+  CONSTRAINT fk_clinic_ratings_clinic FOREIGN KEY (clinic_id) REFERENCES clinics(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE chat_sessions (
@@ -359,6 +400,22 @@ CREATE TABLE medication_schedules (
   PRIMARY KEY (id),
   KEY idx_medication_schedules_prescription_item_id (prescription_item_id),
   CONSTRAINT fk_medication_schedules_item FOREIGN KEY (prescription_item_id) REFERENCES prescription_items(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE medication_schedule_occurrence_overrides (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  schedule_id BIGINT NOT NULL,
+  occurrence_date DATE NOT NULL,
+  action ENUM('deleted','edited') NOT NULL,
+  override_name VARCHAR(150) NULL,
+  override_description TEXT NULL,
+  override_color VARCHAR(20) NULL,
+  created_at DATETIME NULL,
+  updated_at DATETIME NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uniq_med_schedule_occurrence (schedule_id, occurrence_date),
+  KEY idx_med_schedule_occurrence_date (occurrence_date),
+  CONSTRAINT fk_med_schedule_occurrence_schedule FOREIGN KEY (schedule_id) REFERENCES medication_schedules(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE schedules (

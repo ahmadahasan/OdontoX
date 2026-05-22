@@ -6,6 +6,13 @@ import {
   type AdminDentist,
   type Clinic,
 } from "../services/adminApi";
+import {
+  emptyLocationValue,
+  LocationFields,
+  type LocationValue,
+  toLocationPayload,
+  validateLocationValue,
+} from "../components/LocationFields";
 
 export function DevClinicsPage() {
   const [clinics, setClinics] = useState<Clinic[]>([]);
@@ -68,6 +75,8 @@ export function DevClinicsPage() {
               <th className="px-3 py-2">ID</th>
               <th className="px-3 py-2">Name</th>
               <th className="px-3 py-2">Phone</th>
+              <th className="px-3 py-2">Address</th>
+              <th className="px-3 py-2">Rating</th>
               <th className="px-3 py-2">Dentists</th>
               <th className="px-3 py-2">Patients</th>
               <th className="px-3 py-2 text-right">Actions</th>
@@ -76,13 +85,13 @@ export function DevClinicsPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
                   Loading…
                 </td>
               </tr>
             ) : clinics.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-slate-500">
+                <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
                   No clinics yet.
                 </td>
               </tr>
@@ -108,11 +117,28 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(clinic.name);
   const [busy, setBusy] = useState(false);
+  const [location, setLocation] = useState<LocationValue>({
+    addressLabel: clinic.addressLabel || "",
+    latitude: clinic.latitude == null ? "" : String(clinic.latitude),
+    longitude: clinic.longitude == null ? "" : String(clinic.longitude),
+    googlePlaceId: clinic.googlePlaceId || "",
+  });
+  const [locationError, setLocationError] = useState("");
 
   const save = async () => {
+    const nextLocationError = validateLocationValue(location);
+    setLocationError(nextLocationError);
+    if (nextLocationError) return;
     setBusy(true);
     try {
-      await adminApi.updateClinic(clinic.id, { name: name.trim() });
+      const locationPayload = toLocationPayload(location);
+      await adminApi.updateClinic(clinic.id, {
+        name: name.trim(),
+        address_label: locationPayload.address_label,
+        latitude: locationPayload.latitude,
+        longitude: locationPayload.longitude,
+        ...(location.googlePlaceId.trim() ? { google_place_id: locationPayload.google_place_id } : {}),
+      });
       setEditing(false);
       onChanged();
     } catch (err) {
@@ -136,7 +162,8 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
   };
 
   return (
-    <tr className="border-t border-slate-100">
+    <>
+    <tr className="border-t border-slate-100 align-top">
       <td className="px-3 py-2 tabular-nums text-slate-500">{clinic.id}</td>
       <td className="px-3 py-2">
         {editing ? (
@@ -150,6 +177,12 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
         )}
       </td>
       <td className="px-3 py-2 text-slate-600">{clinic.phone || "—"}</td>
+      <td className="max-w-[240px] px-3 py-2 text-slate-600">{clinic.addressLabel || "Not listed"}</td>
+      <td className="px-3 py-2 whitespace-nowrap text-slate-600">
+        {clinic.ratingAverage != null && Number(clinic.ratingCount || 0) > 0
+          ? `${clinic.ratingAverage.toFixed(1)} / 5 (${clinic.ratingCount})`
+          : "No ratings"}
+      </td>
       <td className="px-3 py-2 tabular-nums">{clinic.doctorCount}</td>
       <td className="px-3 py-2 tabular-nums">{clinic.patientCount}</td>
       <td className="px-3 py-2 text-right">
@@ -168,6 +201,13 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
               onClick={() => {
                 setEditing(false);
                 setName(clinic.name);
+                setLocation({
+                  addressLabel: clinic.addressLabel || "",
+                  latitude: clinic.latitude == null ? "" : String(clinic.latitude),
+                  longitude: clinic.longitude == null ? "" : String(clinic.longitude),
+                  googlePlaceId: clinic.googlePlaceId || "",
+                });
+                setLocationError("");
               }}
               className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
             >
@@ -195,6 +235,20 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
         )}
       </td>
     </tr>
+    {editing ? (
+      <tr className="border-t border-slate-100 bg-slate-50/70">
+        <td colSpan={8} className="px-3 py-3">
+          <LocationFields
+            value={location}
+            onChange={setLocation}
+            disabled={busy}
+            error={locationError}
+            tone="light"
+          />
+        </td>
+      </tr>
+    ) : null}
+    </>
   );
 }
 
@@ -204,6 +258,8 @@ function CreateClinicForm({ onCreated }: { onCreated: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
+  const [location, setLocation] = useState<LocationValue>(emptyLocationValue);
+  const [locationError, setLocationError] = useState("");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -213,12 +269,20 @@ function CreateClinicForm({ onCreated }: { onCreated: () => void }) {
       setError("Clinic name is required");
       return;
     }
+    const nextLocationError = validateLocationValue(location);
+    setLocationError(nextLocationError);
+    if (nextLocationError) return;
     setBusy(true);
     try {
-      await adminApi.createClinic({ name: name.trim(), phone: phone.trim() });
+      await adminApi.createClinic({
+        name: name.trim(),
+        phone: phone.trim(),
+        ...toLocationPayload(location),
+      });
       setOkMsg(`Clinic created: ${name.trim()}`);
       setName("");
       setPhone("");
+      setLocation(emptyLocationValue());
       onCreated();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create clinic");
@@ -249,6 +313,15 @@ function CreateClinicForm({ onCreated }: { onCreated: () => void }) {
             className="mt-1 block w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
         </label>
+        <div className="md:col-span-3">
+          <LocationFields
+            value={location}
+            onChange={setLocation}
+            disabled={busy}
+            error={locationError}
+            tone="light"
+          />
+        </div>
         <div className="md:col-span-3 flex items-center gap-3">
           <button
             type="submit"

@@ -1,11 +1,12 @@
 # Treatment Plan Flow
 
 ## What
-Two treatment-plan concepts exist:
+Three treatment-plan concepts exist:
 1. AI advisory suggestion (`/api/ai/treatment-plan`) — multi-session **roadmap** produced by the gateway's template-based planner.
-2. Persisted dentist-authored plans (`/api/treatment-plans*` and `/api/dentists/me/patients/:id/treatment-plans`).
+2. Patient Treatment Planning calendar medication schedules (`/api/patients/me/medication-schedules*`) — patient-owned recurrence series rendered as dated weekly calendar occurrences.
+3. Persisted dentist-authored plans (`/api/treatment-plans*` and `/api/dentists/me/patients/:id/treatment-plans`).
 
-This file documents (1). The persisted-plan flow is unchanged and is summarized at the bottom.
+This file documents (1) and the patient calendar flow in (2). The persisted-plan flow is unchanged and is summarized at the bottom.
 
 ## AI Advisory Flow
 1. Frontend requests `/api/ai/treatment-plan` with `ai_run_id` (or inline `detections`) — `ChatAssistantPage.tsx:1400-1409`.
@@ -94,8 +95,72 @@ This is intentional — we don't multiply sessions blindly, because real-world q
 ## Bbox-Awareness Constraint (ai_run_id path)
 The MySQL `detections` table stores only `condition_name` + `confidence`. To compute area-weighted severity for the `ai_run_id` path, the backend `getAiRunFindings` helper joins through `ai_runs.xray_id → reports.report_text.findings` (which carries the full bbox + polygon). If no matching report exists for the run (older imports, manual fixture rows), the helper degrades to `getAiRunDetections` and the planner falls back to confidence-only severity for that path. Tested in `python_ai_gateway/app.py` via the in-process TestClient suite.
 
+## Patient Treatment Planning Calendar Flow
+The patient Treatment Planning tab uses medication schedules as recurrence series and expands them into dated weekly occurrences in the frontend.
+
+### Create Medication Schedule
+1. Patient submits a medication/schedule name, optional description/color, `start_date`, `duration_days`, and selected weekdays.
+2. Backend route `POST /api/patients/me/medication-schedules` validates:
+   - authenticated patient ownership,
+   - non-empty schedule name,
+   - valid date-only `start_date`,
+   - `duration_days` as a positive integer,
+   - at least one selected weekday,
+   - valid weekday values,
+   - at least one selected weekday occurrence inside the inclusive date range.
+3. The recurrence series is stored in `medication_schedules`. Existing create payload compatibility is preserved.
+
+### Expand Occurrences
+1. Frontend reads schedules and overrides through `GET /api/patients/me/medication-schedules`.
+2. Each schedule expands from `start_date` through `start_date + duration_days - 1`.
+3. An occurrence is generated only when the current date's weekday is in the selected weekday set.
+4. Date-only parsing is used so local timezone conversion does not shift occurrences by one day.
+5. `deleted` overrides hide matching occurrences; `edited` overrides replace only that occurrence's display fields.
+
+### Render Weekly Calendar
+1. The patient tab keeps visible week state (`currentWeekIndex` / visible week start).
+2. The calendar filters to occurrences whose actual occurrence date falls inside the visible week.
+3. Week navigation uses left/right arrows, disables previous at Week 1, and disables next after the max week covered by medication occurrences or reserved appointments.
+4. The week label shows the week number and date range, for example `Week 1: May 20 - May 26, 2026`.
+5. Each medication box shows the schedule/occurrence name, actual occurrence date, and optional short description. Boxes are clickable and expose selected/hover states.
+
+### Delete One Occurrence
+1. Selecting a medication box and deleting it calls `DELETE /api/patients/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate`.
+2. The backend validates `scheduleId`, date-only `occurrenceDate`, patient ownership, and that the date belongs to that schedule's recurrence range.
+3. The backend upserts `action='deleted'` into `medication_schedule_occurrence_overrides`.
+4. Other occurrences in the same schedule remain visible and refresh-safe.
+5. Series deletion remains separate on `DELETE /api/patients/me/medication-schedules/:scheduleId`.
+
+### Edit One Occurrence
+1. Clicking an occurrence opens the selected occurrence editing UI.
+2. Saving calls `PUT /api/patients/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate`.
+3. The backend validates ownership, date, range membership, and override fields, then upserts `action='edited'` with nullable override name/description/color.
+4. Other occurrences in the recurrence series keep the base schedule fields.
+
+### Summary And Appointments
+- The static `No prescription yet` / `This is a full 4 months prescription.` copy was replaced by dynamic summary state.
+- With no schedules, the card shows `No medication schedules yet` and `Add a medication schedule to start planning.`
+- With schedules, the card shows active schedule count, coverage date range based on generated occurrences, and the next upcoming medication occurrence if one exists.
+- Reserved appointments remain in the tab, are sorted by actual date/time ascending, and use clear date/time formatting. Appointment dates also contribute to max week navigation.
+
+### Required Migration
+Existing databases must apply:
+
+```text
+OdontoX/backend/config/create-medication-schedule-occurrence-overrides.sql
+```
+
+Docker first-run schema compatibility includes this table through:
+
+```text
+OdontoX/docker/mysql/10-compat-migrations.sql
+```
+
+Docker init scripts do not re-run for existing MySQL volumes, so existing Docker volumes still require manual migration.
+
 ## Risks
 - Name collision between **advisory** treatment-plan output and **persisted** dentist-authored plans (`treatment_plans` table). The endpoints are different (`/api/ai/treatment-plan` vs `/api/treatment-plans*`) — do not conflate.
+- Patient calendar medication schedules are also distinct from AI advisory treatment-plan output. Do not route medication occurrence edit/delete through `/api/ai/treatment-plan`.
 - `clinical_reasoning` text is generated string-by-string from the finding categories present; changing the wording requires editing `_build_clinical_reasoning`.
 - The mock provider (`treatment-plan.mock.js`) must stay in lockstep with this gateway shape — both are used by the FE.
 

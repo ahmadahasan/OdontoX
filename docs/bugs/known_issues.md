@@ -4,8 +4,9 @@ This file tracks unresolved issues only. Resolved authentication, Google auth,
 frontend build, Treatment Plan OTP, patient AI saved-chat management, dentist
 patient-search no-clinic handling, Review Queue referral modal, dentist logo
 navigation, Recent Activity view-toggle, Doctor Control explicit slot
-generation, Patient X-ray Recommendations Phase 2, and patient chatbot semantic
-router/conversational-memory items are tracked in
+generation, Patient X-ray Recommendations Phase 2, Patient Treatment Planning
+weekly calendar occurrence controls, Doctor Patients merged search, and patient
+chatbot semantic router/conversational-memory plus Doctor AI medication/red-flag safety polish are tracked in
 [[docs/bugs/resolved_issues.md]].
 
 ## Main OdontoX Frontend
@@ -32,6 +33,13 @@ router/conversational-memory items are tracked in
 | follow-up | Recommendation priority does not include patient symptoms yet | Priority labels are derived from detected condition categories only. The rule engine does not yet combine findings with patient-reported pain, swelling, sensitivity, bleeding, or other symptoms. | Add optional symptom context only if collected safely from the patient UI |
 | follow-up | Recommendation sanitizer is not a worldwide drug dictionary | The backend sanitizer blocks common medication, dosage, and prescription wording, but it is not exhaustive for every possible drug name or spelling worldwide. | Expand blocked terms over time and keep deterministic tests for medication/dosage leakage |
 | follow-up | Patient semantic router Phase 1 still keeps legacy fallback | Patient `/ai/chat-rag` and `/ai/chat-rag/stream` now have conversation state, optional LLM semantic routing, contextual follow-up handling, buffered SSE sanitization, and persisted stream history. The old heuristic gate still remains as fallback, follow-up intent uses lightweight patterns, and language detection is heuristic. | Observe safe routing logs with `PATIENT_SEMANTIC_ROUTER=true` in canary/staging before reducing deterministic fallback logic in Phase 2 |
+| follow-up | Doctor AI medication sanitizer is pattern-based | Doctor AI now blocks medication names/dosages/regimens before RAG and sanitizes common generated medication leaks afterward, but the sanitizer is not a complete global formulary or spelling dictionary. | Keep regression tests for medication-name/dosage leakage and expand blocked terms based on observed failures |
+| follow-up | Patient Treatment Planning occurrence editing is scoped to the selected occurrence | Occurrence-level edit/delete is intentionally implemented through `medication_schedule_occurrence_overrides`. This phase does not add drag/drop calendar editing, bulk occurrence editing, or a richer explicit "edit entire schedule" workflow beyond the existing schedule/series behavior. | Keep occurrence and series actions visually separate if broader schedule editing is expanded later |
+| follow-up | Patient Treatment Planning doctor-prescribed occurrences need careful ownership semantics | Patient-created medication schedules can use occurrence-level edit/delete. If future doctor-prescribed medication records share the same UI, keep patient edit/delete permissions constrained by source and ownership. | Verify source-specific permissions before enabling edits for any doctor-authored prescription data |
+| follow-up | Date-only medication occurrence handling must remain strict | The current calendar avoids timezone off-by-one bugs by treating occurrence dates as `YYYY-MM-DD` date-only values. Future patches that convert through local `Date` or UTC serialization can reintroduce day shifts. | Add regression tests when changing date helpers or API date formats |
+| follow-up | Doctor rating aggregate display in patient appointments UI | Doctor rating upsert is implemented and saves through the patient endpoint, but the doctor aggregate card may not update/display correctly after save or refresh in patient appointments. Clinic rating aggregate display works. | Trace the patient appointments doctor aggregate read/update path before expanding ratings UI further |
+| optional | Patient-private saved rating reads are not implemented | Phase 2 rating writes are safe because doctor/clinic endpoints upsert by patient and target. The patient UI can show `Rate/Edit`, but it does not have a dedicated GET response to preload private prior comment/star values after refresh. | Add a Phase 2.5 saved-ratings GET endpoint only if product wants persistent edit prefill |
+| planned | LangGraph proximity scheduling is not started | Ratings and locations are stored/read, but the scheduling assistant does not yet request patient location or rank nearest doctors/clinics by distance, rating, specialty, and availability. | Phase 3: add patient location permission/input, nearest doctor/clinic tools, and distance/rating/specialty ranking without invented distances |
 
 ## Repository-Reported Advisory Items
 Additional historical reports exist in:

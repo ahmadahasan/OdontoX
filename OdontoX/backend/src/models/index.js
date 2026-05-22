@@ -39,6 +39,10 @@ const Clinic = sequelize.define(
     linkedin_url: { type: DataTypes.STRING(500), allowNull: true },
     facebook_url: { type: DataTypes.STRING(500), allowNull: true },
     instagram_url: { type: DataTypes.STRING(500), allowNull: true },
+    address_label: { type: DataTypes.STRING(255), allowNull: true },
+    latitude: { type: DataTypes.DECIMAL(10, 7), allowNull: true },
+    longitude: { type: DataTypes.DECIMAL(10, 7), allowNull: true },
+    google_place_id: { type: DataTypes.STRING(255), allowNull: true },
     created_at: { type: DataTypes.DATE, allowNull: true },
     created_by: { type: DataTypes.BIGINT, allowNull: true },
   },
@@ -66,6 +70,10 @@ const Dentist = sequelize.define(
     linkedin_url: { type: DataTypes.STRING(500), allowNull: true },
     facebook_url: { type: DataTypes.STRING(500), allowNull: true },
     instagram_url: { type: DataTypes.STRING(500), allowNull: true },
+    address_label: { type: DataTypes.STRING(255), allowNull: true },
+    latitude: { type: DataTypes.DECIMAL(10, 7), allowNull: true },
+    longitude: { type: DataTypes.DECIMAL(10, 7), allowNull: true },
+    google_place_id: { type: DataTypes.STRING(255), allowNull: true },
     invitation_token_hash: { type: DataTypes.STRING(64), allowNull: true },
     invitation_sent_at: { type: DataTypes.DATE, allowNull: true },
     onboarding_completed_at: { type: DataTypes.DATE, allowNull: true },
@@ -228,6 +236,22 @@ const MedicationSchedule = sequelize.define(
   { tableName: "medication_schedules", timestamps: false }
 );
 
+const MedicationScheduleOccurrenceOverride = sequelize.define(
+  "MedicationScheduleOccurrenceOverride",
+  {
+    id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
+    schedule_id: { type: DataTypes.BIGINT, allowNull: false },
+    occurrence_date: { type: DataTypes.DATEONLY, allowNull: false },
+    action: { type: DataTypes.ENUM("deleted", "edited"), allowNull: false },
+    override_name: { type: DataTypes.STRING(150), allowNull: true },
+    override_description: { type: DataTypes.TEXT, allowNull: true },
+    override_color: { type: DataTypes.STRING(20), allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: true },
+    updated_at: { type: DataTypes.DATE, allowNull: true },
+  },
+  { tableName: "medication_schedule_occurrence_overrides", timestamps: false }
+);
+
 const MedicineMaster = sequelize.define(
   "MedicineMaster",
   {
@@ -292,6 +316,42 @@ const Appointment = sequelize.define(
     created_at: { type: DataTypes.DATE, allowNull: true },
   },
   { tableName: "appointments", timestamps: false }
+);
+
+const DoctorRating = sequelize.define(
+  "DoctorRating",
+  {
+    id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
+    patient_id: { type: DataTypes.BIGINT, allowNull: false },
+    dentist_id: { type: DataTypes.BIGINT, allowNull: false },
+    rating: { type: DataTypes.TINYINT, allowNull: false },
+    comment: { type: DataTypes.TEXT, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: true },
+    updated_at: { type: DataTypes.DATE, allowNull: true },
+  },
+  {
+    tableName: "doctor_ratings",
+    timestamps: false,
+    indexes: [{ unique: true, fields: ["patient_id", "dentist_id"] }],
+  }
+);
+
+const ClinicRating = sequelize.define(
+  "ClinicRating",
+  {
+    id: { type: DataTypes.BIGINT, primaryKey: true, autoIncrement: true },
+    patient_id: { type: DataTypes.BIGINT, allowNull: false },
+    clinic_id: { type: DataTypes.BIGINT, allowNull: false },
+    rating: { type: DataTypes.TINYINT, allowNull: false },
+    comment: { type: DataTypes.TEXT, allowNull: true },
+    created_at: { type: DataTypes.DATE, allowNull: true },
+    updated_at: { type: DataTypes.DATE, allowNull: true },
+  },
+  {
+    tableName: "clinic_ratings",
+    timestamps: false,
+    indexes: [{ unique: true, fields: ["patient_id", "clinic_id"] }],
+  }
 );
 
 const AppointmentBookingOtp = sequelize.define(
@@ -464,6 +524,9 @@ User.hasMany(ActivityLog, { foreignKey: "user_id", as: "activity_logs" });
 User.hasMany(AiFeedback, { foreignKey: "user_id", as: "ai_feedback_entries" });
 User.hasMany(DoctorAiAnalysis, { foreignKey: "doctor_id", as: "doctor_ai_analyses" });
 User.hasMany(DoctorAiFeedback, { foreignKey: "doctor_id", as: "doctor_ai_feedback_entries" });
+User.hasMany(DoctorRating, { foreignKey: "patient_id", as: "doctor_ratings_given" });
+User.hasMany(DoctorRating, { foreignKey: "dentist_id", as: "doctor_ratings_received" });
+User.hasMany(ClinicRating, { foreignKey: "patient_id", as: "clinic_ratings_given" });
 User.hasMany(MessageReport, { foreignKey: "reported_by", as: "message_reports" });
 User.hasMany(TosAcceptance, { foreignKey: "user_id", as: "tos_acceptances" });
 Dentist.belongsTo(User, { foreignKey: "user_id", as: "user" });
@@ -471,6 +534,7 @@ Patient.belongsTo(User, { foreignKey: "user_id", as: "user" });
 Dentist.belongsTo(Clinic, { foreignKey: "clinic_id", as: "clinic" });
 Patient.belongsTo(Clinic, { foreignKey: "clinic_id", as: "clinic" });
 Clinic.hasMany(ClinicPhone, { foreignKey: "clinic_id", as: "phones" });
+Clinic.hasMany(ClinicRating, { foreignKey: "clinic_id", as: "ratings" });
 ClinicPhone.belongsTo(Clinic, { foreignKey: "clinic_id", as: "clinic" });
 UserPrivacy.belongsTo(User, { foreignKey: "user_id", as: "user" });
 TosAcceptance.belongsTo(User, { foreignKey: "user_id", as: "user" });
@@ -518,6 +582,14 @@ MedicationSchedule.belongsTo(PrescriptionItem, {
   foreignKey: "prescription_item_id",
   as: "prescription_item",
 });
+MedicationSchedule.hasMany(MedicationScheduleOccurrenceOverride, {
+  foreignKey: "schedule_id",
+  as: "occurrence_overrides",
+});
+MedicationScheduleOccurrenceOverride.belongsTo(MedicationSchedule, {
+  foreignKey: "schedule_id",
+  as: "schedule",
+});
 Schedule.belongsTo(Clinic, { foreignKey: "clinic_id", as: "clinic" });
 Schedule.belongsTo(User, { foreignKey: "dentist_id", as: "dentist" });
 TimeSlot.belongsTo(Clinic, { foreignKey: "clinic_id", as: "clinic" });
@@ -526,6 +598,10 @@ TimeSlot.belongsTo(User, { foreignKey: "patient_id", as: "patient" });
 Appointment.belongsTo(TimeSlot, { foreignKey: "slot_id", as: "slot" });
 Appointment.belongsTo(User, { foreignKey: "patient_id", as: "patient" });
 Appointment.belongsTo(User, { foreignKey: "dentist_id", as: "dentist" });
+DoctorRating.belongsTo(User, { foreignKey: "patient_id", as: "patient" });
+DoctorRating.belongsTo(User, { foreignKey: "dentist_id", as: "dentist" });
+ClinicRating.belongsTo(User, { foreignKey: "patient_id", as: "patient" });
+ClinicRating.belongsTo(Clinic, { foreignKey: "clinic_id", as: "clinic" });
 AppointmentBookingOtp.belongsTo(User, { foreignKey: "user_id", as: "user" });
 AppointmentBookingOtp.belongsTo(TimeSlot, { foreignKey: "slot_id", as: "slot" });
 PasswordResetOtp.belongsTo(User, { foreignKey: "user_id", as: "user" });
@@ -549,10 +625,13 @@ module.exports = {
   Prescription,
   PrescriptionItem,
   MedicationSchedule,
+  MedicationScheduleOccurrenceOverride,
   MedicineMaster,
   Schedule,
   TimeSlot,
   Appointment,
+  DoctorRating,
+  ClinicRating,
   AppointmentBookingOtp,
   PasswordResetOtp,
   Notification,

@@ -2,8 +2,10 @@ const { Op } = require("sequelize");
 const crypto = require("crypto");
 const sequelize = require("../../config/db");
 const ApiError = require("../../utils/ApiError");
+const { normalizeLocationFields } = require("../../utils/location");
 const { hashPassword } = require("../../utils/hash");
 const { getFrontendBaseUrl, sendDentistInvitationEmail } = require("../../services/email.service");
+const { emptyAggregate, getDoctorRatingAggregates } = require("../../services/rating-aggregates.service");
 const {
   Appointment,
   Clinic,
@@ -163,6 +165,10 @@ const mapUser = (user) => ({
         linkedin_url: user.dentist_profile.linkedin_url,
         facebook_url: user.dentist_profile.facebook_url,
         instagram_url: user.dentist_profile.instagram_url,
+        address_label: user.dentist_profile.address_label || null,
+        latitude: toNumber(user.dentist_profile.latitude),
+        longitude: toNumber(user.dentist_profile.longitude),
+        google_place_id: user.dentist_profile.google_place_id || null,
         invitation_sent_at: user.dentist_profile.invitation_sent_at,
         onboarding_completed_at: user.dentist_profile.onboarding_completed_at,
       }
@@ -175,6 +181,24 @@ const mapUser = (user) => ({
       }
     : null,
 });
+
+const addUserDentistRatingAggregates = async (users) => {
+  const aggregates = await getDoctorRatingAggregates(
+    users.map((user) => user.dentist_profile?.user_id).filter(Boolean)
+  );
+  return users.map((user) => {
+    if (!user.dentist_profile) {
+      return user;
+    }
+    return {
+      ...user,
+      dentist_profile: {
+        ...user.dentist_profile,
+        ...(aggregates.get(Number(user.dentist_profile.user_id)) || emptyAggregate()),
+      },
+    };
+  });
+};
 
 const userIncludes = [
   { model: Role, as: "role" },
@@ -283,7 +307,7 @@ const listUsers = async (query = {}) => {
         user.patient_profile?.clinic_id === clinicId
     );
   }
-  return mapped;
+  return addUserDentistRatingAggregates(mapped);
 };
 
 const getUser = async (userId) => {
@@ -291,7 +315,7 @@ const getUser = async (userId) => {
   if (!user) {
     throw new ApiError(404, "User not found");
   }
-  return mapUser(user);
+  return (await addUserDentistRatingAggregates([mapUser(user)]))[0];
 };
 
 const createUser = async (payload) =>
@@ -336,6 +360,9 @@ const createUser = async (payload) =>
     );
 
     if (payload.role === "dentist") {
+      const location = payload.clinic_id
+        ? { address_label: null, latitude: null, longitude: null, google_place_id: null }
+        : normalizeLocationFields(payload);
       await Dentist.create(
         {
           user_id: user.id,
@@ -346,6 +373,7 @@ const createUser = async (payload) =>
           linkedin_url: payload.linkedin_url || null,
           facebook_url: payload.facebook_url || null,
           instagram_url: payload.instagram_url || null,
+          ...location,
           invitation_token_hash: generatedInviteToken ? hashInviteToken(generatedInviteToken) : null,
           invitation_sent_at: generatedInviteToken ? new Date() : null,
           onboarding_completed_at: payload.phone && payload.password ? new Date() : null,
@@ -442,6 +470,10 @@ const listDentists = async (query = {}) => {
     linkedin_url: dentist.linkedin_url,
     facebook_url: dentist.facebook_url,
     instagram_url: dentist.instagram_url,
+    address_label: dentist.address_label || null,
+    latitude: toNumber(dentist.latitude),
+    longitude: toNumber(dentist.longitude),
+    google_place_id: dentist.google_place_id || null,
     invitation_sent_at: dentist.invitation_sent_at,
     onboarding_completed_at: dentist.onboarding_completed_at,
     full_name: dentist.user?.full_name || null,
@@ -464,14 +496,21 @@ const updateDentist = async ({ dentistId, payload }) => {
   if (!dentist) {
     throw new ApiError(404, "Dentist not found");
   }
+  const nextClinicId = Object.prototype.hasOwnProperty.call(payload, "clinic_id")
+    ? payload.clinic_id
+    : dentist.clinic_id;
+  const location = nextClinicId
+    ? { address_label: null, latitude: null, longitude: null, google_place_id: null }
+    : normalizeLocationFields(payload);
   await dentist.update({
-    clinic_id: payload.clinic_id ?? dentist.clinic_id,
+    clinic_id: nextClinicId,
     license_number: payload.license_number ?? dentist.license_number,
     specialization: payload.specialization ?? dentist.specialization,
     bio: payload.bio ?? dentist.bio,
     linkedin_url: payload.linkedin_url ?? dentist.linkedin_url,
     facebook_url: payload.facebook_url ?? dentist.facebook_url,
     instagram_url: payload.instagram_url ?? dentist.instagram_url,
+    ...location,
   });
   return getDentist(dentistId);
 };

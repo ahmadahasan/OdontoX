@@ -126,6 +126,24 @@ All backend endpoints are mounted under `/api` (`/OdontoX/backend/src/app.js:24`
 - Patient `/api/chats` behavior was not changed.
 - Pin support requires `OdontoX/backend/config/alter-chat-sessions-doctor-ai-pinning.sql`.
 
+### Doctor AI Clinical Safety Notes
+- Doctor AI clinical chat is decision support for licensed dentists, not a
+  patient chatbot and not a prescribing system.
+- The Python gateway endpoint behind the backend provider is
+  `POST /ai/doctor-chat-rag`.
+- Medication safety runs before RAG/LLM for medication names, exact antibiotics,
+  dosages, prescription instructions, and patient-specific regimens.
+- Doctor AI post-generation sanitization removes common medication names,
+  dosage/frequency wording, and prescription instructions if generated.
+- Red flags for facial swelling + fever + difficulty swallowing produce a
+  single urgent escalation followed by one after-stabilization plan for
+  exam/imaging, source control/drainage consideration, and medication selection
+  only through in-person clinician judgment and local guidelines.
+- Duplicate red-flag paragraphs are stripped after generation.
+- Clearly out-of-domain requests, such as coding requests, are refused.
+- Arabic and English clinical responses follow the dominant language of the
+  doctor's latest message.
+
 ## Xray / Reports / Review / Referral
 | Method | Path |
 |---|---|
@@ -191,12 +209,39 @@ All backend endpoints are mounted under `/api` (`/OdontoX/backend/src/app.js:24`
 | POST | `/api/dentists/invitations/:token/complete` |
 | Dentist workspace set | `/api/dentists/me/*` (dashboard, patients, conversations, appointments, schedules, slots, review queue, patient detail datasets) |
 | Patient routes | `/api/patients/*` (clinic invites, conversation, medication schedules, clinic assignment, explicit X-ray review requests, patient-owned review status/results) |
+| Doctor rating upsert | `PUT /api/patients/me/doctor-ratings/:dentistId` |
+| Clinic rating upsert | `PUT /api/patients/me/clinic-ratings/:clinicId` |
 | Admin routes | `/api/admin/*` (dashboard/users/dentists/patients/appointments/schedules/xrays/ai/message-reports/activity-logs) |
 | Appointment module routes | `/api/schedules*`, `/api/slots*`, `/api/appointments*` |
+| Medication schedules | `GET/POST /api/patients/me/medication-schedules` |
+| Medication occurrence edit | `PUT /api/patients/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate` |
+| Medication occurrence delete | `DELETE /api/patients/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate` |
+| Medication schedule delete all | `DELETE /api/patients/me/medication-schedules/:scheduleId` |
 | Doctor slot generation preview | `POST /api/admin/doctors/:dentistId/slots/preview` |
 | Doctor slot generation generate | `POST /api/admin/doctors/:dentistId/slots/generate` |
 | Booking OTP request | `POST /api/appointments/book/otp` |
 | Booking workflow route | `POST /api/appointments/book` |
+
+### Phase 1 Ratings And Locations
+- Rating write routes require an authenticated patient and accept `{ "rating": 1..5, "comment": "optional" }`.
+- Doctor ratings require at least one completed appointment for the authenticated patient and requested dentist. Clinic ratings require a completed appointment whose appointment slot belongs to the requested clinic.
+- The database uniqueness keys make these endpoints upserts per patient and target: a later rating for the same doctor or clinic updates the previous row.
+- Doctor and clinic read responses expose backend-computed `rating_average`, `rating_count`, `address_label`, `latitude`, and `longitude`. Empty aggregates return `rating_average: null` and `rating_count: 0`.
+- Existing admin doctor and clinic create/update APIs accept `address_label`, `latitude`, `longitude`, and `google_place_id`; coordinates are range validated by the backend.
+- Phase 2 patient UI calls the rating upserts from completed appointment cards only, keeps doctor and clinic forms separate, and displays the backend aggregate fields from existing `/api/dentists` and `/api/clinics` reads. It does not need a saved-rating GET endpoint to write safely because the backend upserts.
+- Current known UI issue: doctor rating save can succeed while the doctor aggregate card in patient appointments does not update/display correctly; clinic aggregate display works.
+- Phase 2 admin location UI sends Places-selected or manually edited location fields through the existing clinic and admin dentist create/update APIs; it does not request patient geolocation or add proximity search.
+- Assigned dentists use effective clinic location in public doctor reads. Independent dentists use dentist-specific location. Admin dentist create/update clears dentist custom location when a `clinic_id` is set.
+
+### Patient Treatment Planning Medication Schedule Notes
+- `GET /api/patients/me/medication-schedules` returns the authenticated patient's recurrence series and occurrence overrides used by the Treatment Planning weekly calendar.
+- `POST /api/patients/me/medication-schedules` keeps the existing create payload compatible and supports `duration_days` as any positive integer. The backend validates schedule name, `start_date`, selected weekdays, valid weekday values, positive duration, and patient ownership.
+- The frontend expands occurrences from `start_date`, `duration_days`, and selected weekdays. The inclusive end date is `start_date + duration_days - 1`.
+- `PUT /api/patients/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate` edits only one occurrence. It upserts an `edited` row in `medication_schedule_occurrence_overrides` with override fields such as name, description, and color.
+- `DELETE /api/patients/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate` deletes only one occurrence by upserting a `deleted` override for that date.
+- `DELETE /api/patients/me/medication-schedules/:scheduleId` remains the explicit series-level delete-all route. The weekly calendar delete action should call the occurrence-level route, not this series route.
+- Occurrence routes validate `scheduleId`, date-only `occurrenceDate`, authenticated patient ownership, and that the occurrence date belongs to the recurrence range selected by the schedule.
+- Existing databases require `OdontoX/backend/config/create-medication-schedule-occurrence-overrides.sql` before occurrence-level edit/delete can persist.
 
 ### Admin Doctor Control Slot Generation Notes
 - `POST /api/admin/doctors/:dentistId/slots/preview` accepts:
@@ -227,7 +272,9 @@ All backend endpoints are mounted under `/api` (`/OdontoX/backend/src/app.js:24`
 
 ### Dentist Patient Search Notes
 - `GET /api/dentists/me/patient-search?q=...` is used by the dentist Patients page for invite search.
-- Assigned dentists search only within their own clinic.
+- The dentist Patients frontend merges local already-loaded rows with backend registered-patient search results, then de-duplicates before display.
+- Assigned dentists search registered patients in their own clinic and registered patients that are not assigned to any clinic.
+- Searchable/displayed safe fields include patient name, email, phone, date of birth when available, and clinic/assignment context where present.
 - If the authenticated dentist has no clinic assignment, the endpoint returns HTTP 200 with an empty `data` array and `meta.search_unavailable_reason = clinic_unassigned` instead of surfacing a hard `Dentist is not assigned to a clinic` error.
 - The frontend uses that meta value to show a friendly notice.
 - `POST /api/dentists/me/patient-invites` still requires clinic assignment and keeps the stricter invite behavior.

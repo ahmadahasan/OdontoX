@@ -47,6 +47,8 @@ MySQL compatibility init:
 - `OdontoX/database_scheme.sql` initializes the fixed `odontox` MySQL schema.
 - `OdontoX/backend/config/*.sql` compatibility tables are sourced during first
   database initialization.
+- Current compatibility SQL includes additive tables/columns for booking OTP,
+  Doctor AI chat pinning, and Patient Treatment Planning occurrence overrides.
 
 ## First Run
 
@@ -113,6 +115,8 @@ Required or deployment-sensitive `.env` values:
   image access for stored DB rows.
 - The Compose profile assumes CPU inference. No GPU runtime is configured.
 - MySQL initialization scripts run only when `odontox_mysql_data` is empty. To
-  apply schema changes to an existing volume, run migrations explicitly.
+  apply schema changes to an existing volume, run migrations explicitly. The
+  Patient Treatment Planning weekly calendar occurrence edit/delete behavior
+  requires `OdontoX/backend/config/create-medication-schedule-occurrence-overrides.sql`.
 - No reverse-proxy TLS layer is included yet. Add nginx, Caddy, Traefik, or
   platform TLS later for public deployment.

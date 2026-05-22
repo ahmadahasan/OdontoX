@@ -18,7 +18,7 @@ export function ClinicsPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleAddClinic = async (clinic: { name: string; address: string; phone: string; linkedinUrl?: string; facebookUrl?: string; instagramUrl?: string }) => {
+  const handleAddClinic = async (clinic: Parameters<typeof adminApi.createClinic>[0]) => {
     await adminApi.createClinic(clinic);
     setClinics(await adminApi.clinics());
     setSearchParams({});

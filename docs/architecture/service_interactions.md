@@ -24,7 +24,8 @@ Concrete request paths between components.
 | Dentist sidebar logo | Dentist frontend | `/dentist` | internal dentist branding navigates to dentist dashboard |
 | Dentist dashboard | Frontend state | `recentActivity.slice(0, 5)` + toggle | shows latest 5 Recent Activity items by default, with client-side `View All` / `Show Less` |
 | Patient AI chat sidebar | Backend | `/api/chats`, `/api/chats/:chatId/pin`, `/api/chats/:chatId/archive`, `DELETE /api/chats/:chatId` | patient saved AI chat list, pin/unpin, and soft archive/delete |
-| Dentist Patients page | Backend | `GET /api/dentists/me/patient-search` | clinic-scoped invite search; unassigned dentists receive empty data with `meta.search_unavailable_reason=clinic_unassigned` |
+| Patient Treatment Planning tab | Backend | `GET/POST /api/patients/me/medication-schedules`, `PUT/DELETE /api/patients/me/medication-schedules/:scheduleId/occurrences/:occurrenceDate` | recurrence-series medication schedules plus occurrence-level edit/delete overrides |
+| Dentist Patients page | Backend | `GET /api/dentists/me/patient-search` | merged local/backend registered-patient search; assigned dentists can find clinic patients and registered unassigned patients; unassigned dentists receive empty data with `meta.search_unavailable_reason=clinic_unassigned` |
 | Dentist Review Queue modal | Backend | `GET /api/dentists/me/specialists` | loads active same-clinic referral targets, excluding current dentist |
 | Dentist Review Queue modal | Backend | `POST /api/dentists/me/xrays/:xrayId/referrals` | creates referral using existing storage after same-clinic target validation |
 | Admin Doctor Control | Backend | `POST /api/admin/doctors/:dentistId/slots/preview` | previews dated appointment slots from weekly schedules without inserting rows |
@@ -65,6 +66,16 @@ Concrete request paths between components.
   assigned to a clinic, the backend returns an empty successful response with
   `meta.search_unavailable_reason = clinic_unassigned`, and the frontend shows a
   friendly notice. Invite creation still requires clinic assignment.
+- Dentist Patients search merges local page rows with backend registered-patient
+  lookup results, de-duplicates them, and searches safe exposed fields such as
+  name, email, phone, date of birth when available, and clinic/assignment
+  context. Assigned dentists can search within their clinic and registered
+  patients not assigned to a clinic.
+- Patient Treatment Planning medication schedules are recurrence series. The
+  frontend expands occurrences by date from `start_date`, `duration_days`, and
+  selected weekdays, then filters the visible week. Per-date edits/deletes are
+  persisted as rows in `medication_schedule_occurrence_overrides`; deleting one
+  calendar box must not call the series-level delete route.
 - Dentist PatientDetail protected images are not loaded through raw upload paths.
   X-ray cards use `/xrays/:id/file`; AI-result raw images use
   `/xrays/:xray_id/file` when available. The dentist frontend fetches those

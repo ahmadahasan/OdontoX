@@ -1,11 +1,24 @@
 import { useState } from 'react';
 import { Mail, CheckCircle } from 'lucide-react';
 import svgPaths from '../../imports/AddMedicine/svg-awcf6vz9sb';
+import { emptyLocationValue, LocationFields, LocationValue, toLocationPayload, validateLocationValue } from './LocationFields';
 
 interface AddDoctorModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAdd: (doctor: { name: string; email: string; clinic: string; licenseNumber: string; linkedinUrl?: string; facebookUrl?: string; instagramUrl?: string }) => Promise<unknown>;
+  onAdd: (doctor: {
+    name: string;
+    email: string;
+    clinic: string;
+    licenseNumber: string;
+    linkedinUrl?: string;
+    facebookUrl?: string;
+    instagramUrl?: string;
+    address_label?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    google_place_id?: string | null;
+  }) => Promise<unknown>;
   clinicName: string;
 }
 
@@ -19,15 +32,30 @@ export function AddDoctorModal({ isOpen, onClose, onAdd, clinicName }: AddDoctor
   const [showSuccess, setShowSuccess] = useState(false);
   const [error, setError] = useState('');
   const [inviteUrl, setInviteUrl] = useState('');
+  const [location, setLocation] = useState<LocationValue>(emptyLocationValue);
+  const [locationError, setLocationError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (name && email && licenseNumber) {
+    const nextLocationError = validateLocationValue(location);
+    setLocationError(nextLocationError);
+    if (name && email && licenseNumber && !nextLocationError && !submitting) {
       try {
+        setSubmitting(true);
         setError('');
-        const result = await onAdd({ name, email, clinic: clinicName, licenseNumber, linkedinUrl, facebookUrl, instagramUrl }) as any;
+        const result = await onAdd({
+          name,
+          email,
+          clinic: clinicName,
+          licenseNumber,
+          linkedinUrl,
+          facebookUrl,
+          instagramUrl,
+          ...toLocationPayload(location),
+        }) as any;
         setInviteUrl(result?.invitation?.invite_url || '');
         setShowSuccess(true);
 
@@ -38,12 +66,15 @@ export function AddDoctorModal({ isOpen, onClose, onAdd, clinicName }: AddDoctor
           setLinkedinUrl('');
           setFacebookUrl('');
           setInstagramUrl('');
+          setLocation(emptyLocationValue());
           setInviteUrl('');
           setShowSuccess(false);
           onClose();
         }, 7000);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to send invitation');
+      } finally {
+        setSubmitting(false);
       }
     }
   };
@@ -182,17 +213,19 @@ export function AddDoctorModal({ isOpen, onClose, onAdd, clinicName }: AddDoctor
               {error}
             </p>
           )}
+          <LocationFields value={location} onChange={setLocation} disabled={submitting} error={locationError} />
         </form>
 
         {/* Confirm Button */}
         <button
           type="submit"
           form="add-doctor-form"
-          className="absolute bottom-[60px] right-[60px] bg-white px-[16px] py-[12px] rounded-[12px] cursor-pointer hover:bg-[rgba(255,255,255,0.9)] transition-colors flex items-center gap-2"
+          disabled={submitting}
+          className="absolute bottom-[60px] right-[60px] bg-white px-[16px] py-[12px] rounded-[12px] cursor-pointer hover:bg-[rgba(255,255,255,0.9)] transition-colors flex items-center gap-2 disabled:cursor-wait disabled:opacity-60"
         >
           <Mail size={18} />
           <span className="font-['Inter:Medium',sans-serif] font-medium text-[18px] text-[#1e1e1e] tracking-[-0.09px]">
-            Send Invitation
+            {submitting ? 'Sending...' : 'Send Invitation'}
           </span>
         </button>
       </div>

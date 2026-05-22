@@ -23,7 +23,17 @@ const getClinic = asyncHandler(async (req, res) => {
 });
 
 const createClinicHandler = asyncHandler(async (req, res) => {
-  const { name, phones = [], linkedin_url, facebook_url, instagram_url } = req.body;
+  const {
+    name,
+    phones = [],
+    linkedin_url,
+    facebook_url,
+    instagram_url,
+    address_label,
+    latitude,
+    longitude,
+    google_place_id,
+  } = req.body;
   if (!name) {
     throw new ApiError(400, "Clinic name is required");
   }
@@ -33,16 +43,39 @@ const createClinicHandler = asyncHandler(async (req, res) => {
     linkedin_url,
     facebook_url,
     instagram_url,
+    address_label,
+    latitude,
+    longitude,
+    google_place_id,
   });
   res.status(201).json({ success: true, message: "Clinic created successfully", data });
 });
 
 const updateClinicHandler = asyncHandler(async (req, res) => {
-  const { name, linkedin_url, facebook_url, instagram_url } = req.body;
+  const {
+    name,
+    linkedin_url,
+    facebook_url,
+    instagram_url,
+    address_label,
+    latitude,
+    longitude,
+    google_place_id,
+  } = req.body;
   if (!name) {
     throw new ApiError(400, "Clinic name is required");
   }
-  const data = await updateClinic({ clinicId: req.params.id, name, linkedin_url, facebook_url, instagram_url });
+  const data = await updateClinic({
+    clinicId: req.params.id,
+    name,
+    linkedin_url,
+    facebook_url,
+    instagram_url,
+    address_label,
+    latitude,
+    longitude,
+    google_place_id,
+  });
   res.status(200).json({ success: true, message: "Clinic updated successfully", data });
 });
 
