@@ -2,6 +2,8 @@ import { ChangeEvent, useEffect, useState } from 'react';
 import { Save, Link as LinkIcon, Trash2, Upload } from 'lucide-react';
 import { mockApi, DentistProfile } from '../services/mockApi';
 import { toApiUrl } from '../../../app/lib/api';
+import { validatePhoneValue } from '../../../app/lib/countryCodes';
+import { CountryPhoneInput } from '../../../app/components/CountryPhoneInput';
 
 function initialsForName(name?: string | null) {
   const parts = String(name || 'Dentist')
@@ -33,6 +35,7 @@ export function Profile() {
   const [profile, setProfile] = useState<DentistProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
+  const [phoneDraft, setPhoneDraft] = useState('');
   const [saved, setSaved] = useState(false);
   const [pictureSaving, setPictureSaving] = useState(false);
   const [error, setError] = useState('');
@@ -47,7 +50,13 @@ export function Profile() {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
+    const phoneValidation = validatePhoneValue(phoneDraft, { required: true });
     setError('');
+
+    if (!phoneValidation.valid) {
+      setError(phoneValidation.message);
+      return;
+    }
 
     try {
       const updatedProfile = await mockApi.updateProfile({
@@ -55,7 +64,7 @@ export function Profile() {
         email: formData.get('email') as string,
         specialty: formData.get('specialty') as string,
         licenseNumber: formData.get('licenseNumber') as string,
-        phone: formData.get('phone') as string,
+        phone: phoneValidation.value,
         clinicName: formData.get('clinicName') as string || undefined,
         bio: formData.get('bio') as string || undefined,
         linkedinUrl: formData.get('linkedinUrl') as string || undefined,
@@ -124,7 +133,10 @@ export function Profile() {
         <h1 className="font-['Inter:Bold',sans-serif] font-bold text-[32px] text-white">Profile</h1>
         {!editing && (
           <button
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setPhoneDraft(profile.phone || '');
+              setEditing(true);
+            }}
             className="px-4 py-2 bg-white text-black rounded-lg font-['Inter:Medium',sans-serif] hover:bg-white/90 transition-colors"
           >
             Edit Profile
@@ -249,16 +261,13 @@ export function Profile() {
                   className="w-full bg-white/10 border border-white/50 rounded-lg px-4 py-2 text-white placeholder:text-white/50"
                 />
               </div>
-              <div>
-                <label className="block text-white mb-2 text-[14px]">Phone</label>
-                <input
-                  name="phone"
-                  type="tel"
-                  defaultValue={profile.phone}
-                  required
-                  className="w-full bg-white/10 border border-white/50 rounded-lg px-4 py-2 text-white placeholder:text-white/50"
-                />
-              </div>
+              <CountryPhoneInput
+                label="Phone"
+                value={phoneDraft}
+                onChange={setPhoneDraft}
+                required
+                className="min-w-0"
+              />
               <div>
                 <label className="block text-white mb-2 text-[14px]">License Number</label>
                 <input
@@ -338,7 +347,10 @@ export function Profile() {
               </button>
               <button
                 type="button"
-                onClick={() => setEditing(false)}
+                onClick={() => {
+                  setPhoneDraft(profile.phone || '');
+                  setEditing(false);
+                }}
                 className="px-6 py-2 bg-white/10 text-white rounded-lg font-['Inter:Medium',sans-serif] hover:bg-white/20 transition-colors"
               >
                 Cancel

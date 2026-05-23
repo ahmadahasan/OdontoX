@@ -19,6 +19,8 @@ import {
   setStoredUser,
 } from "../lib/auth";
 import { ApiError, apiRequest } from "../../../app/lib/api";
+import { validatePhoneValue } from "../../../app/lib/countryCodes";
+import { CountryPhoneInput } from "../../../app/components/CountryPhoneInput";
 import { adminApi } from "../services/adminApi";
 
 type SidebarItem = { to: string; label: string; icon: React.ReactNode };
@@ -56,7 +58,11 @@ function PhoneSetupBanner({
         className="mt-3 flex items-center gap-2"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!phone.trim()) return;
+          const phoneValidation = validatePhoneValue(phone, { required: true });
+          if (!phoneValidation.valid) {
+            setError(phoneValidation.message);
+            return;
+          }
           setBusy(true);
           setError("");
           try {
@@ -65,9 +71,9 @@ function PhoneSetupBanner({
               first_name: first || "Admin",
               last_name: rest.join(" ") || "User",
               email: user.email,
-              phone: phone.trim(),
+              phone: phoneValidation.value,
             });
-            onSaved(phone.trim());
+            onSaved(phoneValidation.value);
           } catch (err) {
             setError(err instanceof Error ? err.message : "Failed to save phone");
           } finally {
@@ -75,15 +81,18 @@ function PhoneSetupBanner({
           }
         }}
       >
-        <input
+        <CountryPhoneInput
+          label="Phone"
           value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="+966500000000"
-          className="flex-1 rounded border border-amber-300 bg-white px-3 py-1.5 text-sm text-slate-900"
+          onChange={setPhone}
+          required
+          disabled={busy}
+          tone="light"
+          className="flex-1"
         />
         <button
           type="submit"
-          disabled={busy || !phone.trim()}
+          disabled={busy || !validatePhoneValue(phone, { required: true }).valid}
           className="rounded bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
         >
           {busy ? "Saving..." : "Save phone"}

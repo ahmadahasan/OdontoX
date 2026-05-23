@@ -1,6 +1,8 @@
 // Temporary /admin/users page: list, create (admin/dentist/patient), activate/deactivate, delete (soft).
 import { useEffect, useState } from "react";
 import { adminApi, type AdminUser, type Clinic } from "../services/adminApi";
+import { validatePhoneValue } from "../../../app/lib/countryCodes";
+import { CountryPhoneInput } from "../../../app/components/CountryPhoneInput";
 import {
   emptyLocationValue,
   LocationFields,
@@ -286,6 +288,11 @@ function DentistEditDialog({
       setError(nextLocationError);
       return;
     }
+    const phoneValidation = validatePhoneValue(phone);
+    if (!phoneValidation.valid) {
+      setError(phoneValidation.message);
+      return;
+    }
 
     setBusy(true);
     setError("");
@@ -293,7 +300,7 @@ function DentistEditDialog({
       await adminApi.updateUser(user.id, {
         full_name: fullName.trim(),
         email: email.trim(),
-        phone: phone.trim() || null,
+        phone: phoneValidation.value || null,
       });
       await adminApi.updateDentist(user.id, {
         clinic_id: clinicId || null,
@@ -329,7 +336,7 @@ function DentistEditDialog({
         <form className="grid gap-4 md:grid-cols-2" onSubmit={save}>
           <TextField label="Full name" value={fullName} onChange={setFullName} required disabled={busy} />
           <TextField label="Email" type="email" value={email} onChange={setEmail} required disabled={busy} />
-          <TextField label="Phone" value={phone} onChange={setPhone} disabled={busy} />
+          <CountryPhoneInput label="Phone" value={phone} onChange={setPhone} disabled={busy} tone="light" />
           <TextField label="License #" value={licenseNumber} onChange={setLicenseNumber} required disabled={busy} />
           <TextField label="Specialization" value={specialization} onChange={setSpecialization} disabled={busy} />
           <label className="text-xs text-slate-600">
@@ -466,6 +473,11 @@ function CreateUserForm({
       setError(nextLocationError);
       return;
     }
+    const phoneValidation = validatePhoneValue(phone);
+    if (!phoneValidation.valid) {
+      setError(phoneValidation.message);
+      return;
+    }
     setBusy(true);
     try {
       const payload: Parameters<typeof adminApi.createUser>[0] = {
@@ -474,7 +486,7 @@ function CreateUserForm({
         email: email.trim(),
         password,
       };
-      if (phone.trim()) payload.phone = phone.trim();
+      if (phoneValidation.value) payload.phone = phoneValidation.value;
       if (licenseRequired) {
         payload.license_number = licenseNumber.trim();
         payload.specialization = specialization.trim();
@@ -538,15 +550,13 @@ function CreateUserForm({
             className="mt-1 block w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
         </label>
-        <label className="text-xs text-slate-600">
-          Phone <span className="text-slate-400">(optional)</span>
-          <input
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+966500000000"
-            className="mt-1 block w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-        </label>
+        <CountryPhoneInput
+          label="Phone (optional)"
+          value={phone}
+          onChange={setPhone}
+          disabled={busy}
+          tone="light"
+        />
         <label className="text-xs text-slate-600">
           Password
           <input

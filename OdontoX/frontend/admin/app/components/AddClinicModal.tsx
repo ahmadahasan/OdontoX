@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import svgPaths from '../../imports/AddMedicine/svg-awcf6vz9sb';
+import { validatePhoneValue } from '../../../app/lib/countryCodes';
+import { CountryPhoneInput } from '../../../app/components/CountryPhoneInput';
 import { emptyLocationValue, LocationFields, LocationValue, toLocationPayload, validateLocationValue } from './LocationFields';
 
 interface AddClinicModalProps {
@@ -26,6 +28,7 @@ export function AddClinicModal({ isOpen, onClose, onAdd }: AddClinicModalProps) 
   const [instagramUrl, setInstagramUrl] = useState('');
   const [location, setLocation] = useState<LocationValue>(emptyLocationValue);
   const [locationError, setLocationError] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
@@ -33,11 +36,13 @@ export function AddClinicModal({ isOpen, onClose, onAdd }: AddClinicModalProps) 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const nextLocationError = validateLocationValue(location);
+    const phoneValidation = validatePhoneValue(phone, { required: true });
     setLocationError(nextLocationError);
-    if (name && phone && !nextLocationError && !submitting) {
+    setPhoneError(phoneValidation.valid ? '' : phoneValidation.message);
+    if (name && phoneValidation.valid && !nextLocationError && !submitting) {
       setSubmitting(true);
       try {
-        await onAdd({ name, phone, linkedinUrl, facebookUrl, instagramUrl, ...toLocationPayload(location) });
+        await onAdd({ name, phone: phoneValidation.value, linkedinUrl, facebookUrl, instagramUrl, ...toLocationPayload(location) });
         setName('');
         setPhone('');
         setLinkedinUrl('');
@@ -80,19 +85,23 @@ export function AddClinicModal({ isOpen, onClose, onAdd }: AddClinicModalProps) 
           </div>
 
           {/* Phone */}
-          <div className="flex items-center gap-4">
-            <label className="font-['Inter:Bold',sans-serif] font-bold text-[19px] text-white w-[140px]">
+          <div className="flex items-start gap-4">
+            <div className="w-[140px] pt-1 font-['Inter:Bold',sans-serif] text-[19px] font-bold text-white">
               Phone:
-            </label>
-            <input
-              type="tel"
+            </div>
+            <CountryPhoneInput
+              label="Clinic phone"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(value) => {
+                setPhone(value);
+                setPhoneError('');
+              }}
               required
-              className="flex-1 bg-transparent border border-white rounded-[8px] px-4 py-2 text-white placeholder-[rgba(255,255,255,0.5)] font-['Inter:Light',sans-serif] font-light text-[15px] focus:outline-none"
-              placeholder="+971 XX XXX XXXX"
+              disabled={submitting}
+              className="flex-1"
             />
           </div>
+          {phoneError ? <p className="pl-[156px] text-sm text-red-100">{phoneError}</p> : null}
 
           {[
             ['LinkedIn:', linkedinUrl, setLinkedinUrl, 'https://linkedin.com/company/clinic'],

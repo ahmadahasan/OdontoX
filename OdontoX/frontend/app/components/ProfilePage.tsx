@@ -11,6 +11,8 @@ import {
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest, toApiUrl } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
+import { validatePhoneValue } from "../lib/countryCodes";
+import { CountryPhoneInput } from "./CountryPhoneInput";
 import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
 import { OdontoXBrand } from "./OdontoXBrand";
 
@@ -194,12 +196,16 @@ export function ProfilePage() {
   async function handlePhoneSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const trimmed = phoneDraft.trim();
-    if (!trimmed || trimmed === profile?.phone) {
+    const phoneValidation = validatePhoneValue(phoneDraft, { required: true });
+    if (!phoneValidation.valid) {
+      setError(phoneValidation.message);
+      return;
+    }
+    if (phoneValidation.value === profile?.phone) {
       return;
     }
 
-    await saveProfile({ phone: trimmed });
+    await saveProfile({ phone: phoneValidation.value });
   }
 
   async function handleDateOfBirthSubmit(event: FormEvent<HTMLFormElement>) {
@@ -268,6 +274,9 @@ export function ProfilePage() {
     setToken(null);
     navigate("/login-form");
   }
+
+  const phoneValidation = validatePhoneValue(phoneDraft, { required: true });
+  const canSavePhone = phoneValidation.valid && phoneValidation.value !== profile?.phone && !saving;
 
   return (
     <div className="min-h-screen bg-[#050505] p-[6px] text-white">
@@ -389,18 +398,16 @@ export function ProfilePage() {
                 </button>
               </form>
               <form onSubmit={handlePhoneSubmit} className="md:col-span-2 max-w-[360px]">
-                <label className="block">
-                  <span className="text-[14px] font-extrabold text-white">Mobile number:</span>
-                  <input
-                    value={phoneDraft}
-                    onChange={(event) => setPhoneDraft(event.target.value)}
-                    placeholder="Enter your mobile number"
-                    className="mt-2 w-full border-b border-white/45 bg-[#070a14] pb-3 text-[13px] text-white outline-none placeholder:text-white/40"
-                  />
-                </label>
+                <CountryPhoneInput
+                  label="Mobile number:"
+                  value={phoneDraft}
+                  onChange={setPhoneDraft}
+                  required
+                  disabled={saving}
+                />
                 <button
                   type="submit"
-                  disabled={!phoneDraft.trim() || phoneDraft.trim() === profile?.phone || saving}
+                  disabled={!canSavePhone}
                   className="mt-4 rounded bg-white px-4 py-2 text-[12px] font-bold text-[#202020] transition hover:bg-white/85 disabled:opacity-45"
                 >
                   {saving ? "Saving..." : profile?.phone ? "Update mobile number" : "Add mobile number"}

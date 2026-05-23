@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { CheckCircle, Lock, Stethoscope } from 'lucide-react';
 import { apiRequest } from '../../../app/lib/api';
+import { validatePhoneValue } from '../../../app/lib/countryCodes';
+import { CountryPhoneInput } from '../../../app/components/CountryPhoneInput';
 import { setStoredToken, setStoredUser } from '../lib/auth';
 import imgLogo from "../../imports/HomeScreenFinishProfile/00a46689821f7494df2d25aa6b9afd3ca8cc7a2e.png";
 
@@ -80,6 +82,11 @@ export function DoctorOnboarding() {
       setError('Passwords do not match.');
       return;
     }
+    const phoneValidation = validatePhoneValue(phone, { required: true });
+    if (!phoneValidation.valid) {
+      setError(phoneValidation.message);
+      return;
+    }
 
     setSaving(true);
     setError('');
@@ -88,7 +95,7 @@ export function DoctorOnboarding() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone,
+          phone: phoneValidation.value,
           specialization,
           bio,
           password,
@@ -191,17 +198,13 @@ export function DoctorOnboarding() {
               </div>
 
               <div className="grid grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-white mb-2 text-[14px]">Mobile number</label>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    required
-                    className="w-full rounded-[12px] border border-white/50 bg-black/30 px-4 py-3 text-white placeholder:text-white/45"
-                    placeholder="Enter mobile number"
-                  />
-                </div>
+                <CountryPhoneInput
+                  label="Mobile number"
+                  value={phone}
+                  onChange={setPhone}
+                  required
+                  disabled={saving}
+                />
                 <div>
                   <label className="block text-white mb-2 text-[14px]">Specialization</label>
                   <div className="relative">

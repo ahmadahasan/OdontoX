@@ -6,6 +6,8 @@ import {
   type AdminDentist,
   type Clinic,
 } from "../services/adminApi";
+import { validatePhoneValue } from "../../../app/lib/countryCodes";
+import { CountryPhoneInput } from "../../../app/components/CountryPhoneInput";
 import {
   emptyLocationValue,
   LocationFields,
@@ -269,6 +271,11 @@ function CreateClinicForm({ onCreated }: { onCreated: () => void }) {
       setError("Clinic name is required");
       return;
     }
+    const phoneValidation = validatePhoneValue(phone);
+    if (!phoneValidation.valid) {
+      setError(phoneValidation.message);
+      return;
+    }
     const nextLocationError = validateLocationValue(location);
     setLocationError(nextLocationError);
     if (nextLocationError) return;
@@ -276,7 +283,7 @@ function CreateClinicForm({ onCreated }: { onCreated: () => void }) {
     try {
       await adminApi.createClinic({
         name: name.trim(),
-        phone: phone.trim(),
+        phone: phoneValidation.value,
         ...toLocationPayload(location),
       });
       setOkMsg(`Clinic created: ${name.trim()}`);
@@ -304,15 +311,13 @@ function CreateClinicForm({ onCreated }: { onCreated: () => void }) {
             className="mt-1 block w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
         </label>
-        <label className="text-xs text-slate-600">
-          Phone <span className="text-slate-400">(optional)</span>
-          <input
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+966500000000"
-            className="mt-1 block w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-        </label>
+        <CountryPhoneInput
+          label="Phone (optional)"
+          value={phone}
+          onChange={setPhone}
+          disabled={busy}
+          tone="light"
+        />
         <div className="md:col-span-3">
           <LocationFields
             value={location}
