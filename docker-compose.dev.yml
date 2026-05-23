@@ -5,19 +5,28 @@ services:
       ALLOW_MOCK_AI_FALLBACK: ${ALLOW_MOCK_AI_FALLBACK:-true}
     volumes:
       - ./OdontoX/backend:/app
+      - ./OdontoX/shared:/shared:ro
       - /app/node_modules
       - odontox_uploads:/app/uploads
     command: node --watch src/server.js
 
   odontox-frontend:
     build:
+      context: ./OdontoX
+      dockerfile: frontend/Dockerfile
       target: dev
       args:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000/api}
         VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-your-google-oauth-client-id.apps.googleusercontent.com}
+        VITE_GOOGLE_MAPS_API_KEY: ${VITE_GOOGLE_MAPS_API_KEY:-}
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000/api}
+      VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-your-google-oauth-client-id.apps.googleusercontent.com}
+      VITE_GOOGLE_MAPS_API_KEY: ${VITE_GOOGLE_MAPS_API_KEY:-}
     volumes:
-      - ./OdontoX/frontend:/app
-      - /app/node_modules
+      - ./OdontoX/frontend:/app/frontend
+      - ./OdontoX/shared:/app/shared:ro
+      - /app/frontend/node_modules
     command: npm run dev -- --host 0.0.0.0
     ports:
       - "${FRONTEND_PORT:-5174}:5173"

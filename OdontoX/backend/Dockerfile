@@ -4,10 +4,11 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-COPY package*.json ./
+COPY backend/package*.json ./
 RUN npm ci --omit=dev
 
-COPY . .
+COPY backend ./
+COPY shared /shared
 
 RUN mkdir -p uploads/xrays uploads/profiles uploads/analyses uploads/doctor-ai logs
 

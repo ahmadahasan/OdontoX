@@ -43,7 +43,8 @@ MySQL compatibility init:
 ## Required Local Files
 
 - `Rag_Model/Rag_Model/models/best.pt` is mounted into the Python container as
-  `/app/models/best.pt`.
+  `/app/models/best.pt`. This file must exist before `docker compose up` for
+  real X-ray model behavior.
 - `OdontoX/database_scheme.sql` initializes the fixed `odontox` MySQL schema.
 - `OdontoX/backend/config/*.sql` compatibility tables are sourced during first
   database initialization.
@@ -100,6 +101,7 @@ Required or deployment-sensitive `.env` values:
 - `VITE_API_BASE_URL`
 - `GOOGLE_CLIENT_ID`
 - `VITE_GOOGLE_CLIENT_ID`
+- `VITE_GOOGLE_MAPS_API_KEY`
 - `OPENAI_API_KEY` for real RAG/LLM behavior
 
 ## Deployment-Sensitive Risks
@@ -115,8 +117,9 @@ Required or deployment-sensitive `.env` values:
   image access for stored DB rows.
 - The Compose profile assumes CPU inference. No GPU runtime is configured.
 - MySQL initialization scripts run only when `odontox_mysql_data` is empty. To
-  apply schema changes to an existing volume, run migrations explicitly. The
-  Patient Treatment Planning weekly calendar occurrence edit/delete behavior
-  requires `OdontoX/backend/config/create-medication-schedule-occurrence-overrides.sql`.
+  apply schema changes to an existing volume, run migrations explicitly or reset
+  the volume if losing local data is acceptable. The Patient Treatment Planning
+  weekly calendar occurrence edit/delete behavior requires
+  `OdontoX/backend/config/create-medication-schedule-occurrence-overrides.sql`.
 - No reverse-proxy TLS layer is included yet. Add nginx, Caddy, Traefik, or
   platform TLS later for public deployment.

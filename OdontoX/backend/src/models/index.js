@@ -120,7 +120,21 @@ const Message = sequelize.define(
     body: { type: DataTypes.TEXT, allowNull: true },
     created_at: { type: DataTypes.DATE, allowNull: true },
     session_id: { type: DataTypes.BIGINT, allowNull: false },
-    type: { type: DataTypes.ENUM("text", "image", "ai_result"), allowNull: true, defaultValue: "text" },
+    type: {
+      type: DataTypes.ENUM(
+        "text",
+        "image",
+        "ai_result",
+        "xray_upload",
+        "analysis_report",
+        "analysis_export",
+        "xray_recommendations",
+        "doctor_ai_analysis",
+        "support_welcome"
+      ),
+      allowNull: true,
+      defaultValue: "text",
+    },
   },
   { tableName: "messages", timestamps: false }
 );

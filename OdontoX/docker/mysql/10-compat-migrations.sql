@@ -9,3 +9,5 @@ SOURCE /docker-entrypoint-initdb.d/config/alter-medication-schedules-days-of-wee
 SOURCE /docker-entrypoint-initdb.d/config/create-medication-schedule-occurrence-overrides.sql;
 SOURCE /docker-entrypoint-initdb.d/config/create-doctor-clinic-ratings.sql;
 SOURCE /docker-entrypoint-initdb.d/config/add-dentist-clinic-location.sql;
+SOURCE /docker-entrypoint-initdb.d/config/alter-messages-type-enum.sql;
+SOURCE /docker-entrypoint-initdb.d/config/add-schedule-break-window.sql;
