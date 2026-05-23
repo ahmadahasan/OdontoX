@@ -30,6 +30,48 @@ Provides conversational scheduling against clinic/doctor availability with optio
   clinic when that clinic exists.
 - This alias/normalization behavior is clinic-scoped only. Doctor-name
   matching remains on the existing doctor candidate logic.
+- Proximity scheduling requests are handled deterministically before the LLM
+  tool loop. Queries for nearest/nearby clinics or doctors, including Arabic
+  variants and high-rating wording, return a `LOCATION_REQUEST` marker when the
+  current request has no valid temporary patient coordinates.
+- The frontend location flow asks for browser geolocation before using it,
+  supports manual latitude/longitude entry, and attempts address lookup only
+  when the Google Maps browser geocoder is loaded. If geocoding is unavailable
+  or cannot resolve an address, manual latitude/longitude remains available.
+- Patient coordinates are request-scoped Scheduling Assistant context. They are
+  sent as `patient_location` only with the `/api/ai/scheduling-chat` request and
+  are not stored as permanent patient profile or preference data. Follow-up
+  proximity questions reuse the already supplied scheduling location when the
+  frontend includes it in the next request.
+- When `patient_location` is supplied, MySQL read-through proximity tools rank
+  real clinic/doctor rows by deterministic Haversine distance. Assigned dentists
+  use clinic coordinates as their effective location; independent dentists use
+  dentist coordinates. Rows without usable effective coordinates are excluded
+  from strict nearest results.
+- Nearest clinic results sort nearest first, then by aggregate clinic rating and
+  rating count as tie-breakers. Nearest doctor results sort nearest first and
+  include `distance_km` in the `DOCTOR_CARD` marker so the patient card can show
+  the same distance context as clinic cards.
+- High-rated doctor requests use real `rating_average` and `rating_count`.
+  When rated doctors exist, unrated doctors are excluded from high-rated
+  results. If no rated doctors match, the assistant can fall back with a clear
+  message and must not present unrated rows as high-rated.
+- Explicit specialty requests are filtered before ranking and do not fall back
+  to unrelated specialties. The compact canonical specialty matcher supports
+  pediatric, orthodontics, general dentistry, cosmetic dentistry,
+  endodontics/root canal, implants, and surgery/oral surgery. It normalizes
+  Arabic hamza variants, `ة`/`ه`, `أ`/`إ`/`آ`, tatweel, whitespace, English
+  case, and common Arabic/English variants such as `طبيب اطفال`, `تقويم`,
+  `طب عام`, `طب تجميلي`, `علاج عصب`, `زراعة`, and `جراحة فم`.
+- If a requested specialty has no matching doctors, the assistant says so
+  clearly. If matching doctors exist but none have listed effective coordinates
+  for a near-me query, the assistant says doctors exist for that specialty but
+  none have listed locations yet. It does not return pediatric/general/cosmetic
+  doctors for an orthodontics request, or any other unrelated specialty.
+- The proximity path does not persist patient coordinates and does not add raw
+  coordinates to logs or agent context. Safe diagnostics may include specialty
+  filter counts and top candidate IDs, normalized specialization, rating count,
+  and rating average, but not patient coordinates.
 
 ## Dependencies
 - OpenAI model (`OPENAI_MODEL`, `OPENAI_API_KEY`).
@@ -45,6 +87,9 @@ Provides conversational scheduling against clinic/doctor availability with optio
 - Booking safety depends on booking-grant token and internal auth consistency.
 - If `AGENT_USE_MYSQL_READTHROUGH=false`, the agent uses isolated PostgreSQL
   demo tables and may not see real OdontoX clinics.
+- Proximity search requires MySQL read-through location data. Without it, the
+  assistant returns a clear unavailable response instead of inventing distance
+  or location results.
 - Future Latin clinic brands with Arabic spellings may need explicit aliases
   if deterministic transliteration does not match the stored clinic name.
 

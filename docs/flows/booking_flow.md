@@ -96,8 +96,64 @@ OdontoX/backend/config/alter-appointment-booking-otps-email-delivery.sql
 4. Backend internal controller verifies `X-Internal-Auth` and booking grant (`internal.controller.js:19-35`).
 5. Internal service books slot via same booking service (`internal.service.js:16-21`).
 
+## Location-Aware Scheduling Assistant
+Location-aware proximity search is part of the Scheduling Assistant chat flow,
+not a separate booking API.
+
+1. A patient asks for a nearby/nearest clinic or doctor, for example
+   `شو أقرب عيادة من موقعي؟`, `شو أقرب طبيب من موقعي؟`, or a nearby
+   specialty request such as `بدي طبيب تقويم قريب مني`.
+2. If no valid request-scoped coordinates are available, the Python scheduling
+   path returns a `LOCATION_REQUEST` marker and the frontend asks the patient
+   before using browser geolocation.
+3. The patient can share browser geolocation, enter latitude/longitude
+   manually, or try address lookup. Address lookup calls the Google Maps browser
+   geocoder only when it is loaded; if it is unavailable or cannot resolve the
+   address, the manual latitude/longitude fallback remains available.
+4. The frontend sends coordinates only in the current
+   `/api/ai/scheduling-chat` request as `patient_location`, plus
+   `location_permission_state`. Coordinates are not stored as patient profile
+   data or a permanent location preference.
+5. Follow-up proximity requests in the same Scheduling Assistant interaction
+   can reuse the already supplied scheduling location by including it again in
+   the next request. The agent context records only that a location exists and
+   the permission state, not raw coordinates.
+6. The MySQL read-through proximity tools rank real clinics/doctors using
+   deterministic Haversine distance. Assigned dentists inherit clinic
+   coordinates; independent dentists use custom dentist coordinates. Missing
+   effective coordinates are excluded from strict nearest results.
+7. High-rated doctor requests use real aggregate `rating_average` and
+   `rating_count`. If rated doctors exist, unrated doctors are excluded from the
+   high-rated response. If no rated doctors match, the assistant says so or
+   gives an explicit fallback without inventing ratings.
+8. Explicit specialty requests are canonicalized before ranking. Supported
+   canonical specialties include pediatric, orthodontics, general, cosmetic,
+   endodontics/root canal, implants, and surgery/oral surgery. Arabic/English
+   normalization handles common variants such as `طبيب اطفال`, `تقويم`,
+   `طب عام`, `طب تجميلي`, `علاج عصب`, `زراعة`, and `جراحة فم`.
+9. If no doctor matches an explicit specialty, the assistant returns a clear
+   no-match message. If doctors match the specialty but none have listed
+   effective coordinates, it returns a clear no-location message. It does not
+   silently return unrelated specialties.
+
+Scheduling Assistant cards expose proximity context:
+
+- Doctor cards show doctor rating, clinic rating when applicable,
+  address/location, distance, and working schedule context where available.
+- Clinic cards show clinic rating, address/location, distance, and doctor count
+  where available.
+
+Validated scenarios include nearest clinic, nearest doctor, pediatric
+nearby/high-rated, orthodontics near-me without unrelated fallback, high-rated
+doctor-only requests, manual latitude/longitude entry, and address lookup
+fallback when geocoding is unavailable.
+
 ## Risks
 - Cross-service token mismatch blocks booking.
 - Agent booking tool availability depends on `BOOKING_VIA_AGENT_ENABLED`.
+- Proximity search depends on stored clinic/dentist coordinates and MySQL
+  read-through. It does not render maps, store permanent patient locations, or
+  perform date-specific availability scoring beyond the existing schedule/slot
+  data.
 
 See [[docs/api/endpoints.md]] and [[docs/architecture/langgraph_architecture.md]].

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from contextvars import ContextVar
 from uuid import uuid4
 
@@ -36,6 +37,10 @@ if AGENT_USE_MYSQL_READTHROUGH:
         get_doctor_availability_mysql,
         get_doctor_profile_mysql,
         get_patient_bookings_mysql,
+        high_rated_doctors_mysql,
+        nearest_clinics_mysql,
+        nearest_doctors_mysql,
+        specialty_doctor_counts_mysql,
         list_clinics_mysql,
         list_doctors_by_clinic_mysql,
         list_doctors_mysql,
@@ -177,6 +182,171 @@ working_days="<same comma-separated codes>"]]
 """.strip()
 
 _AGENT = None
+
+_LOCATION_INTENT_RE = re.compile(
+    r"(nearest|nearby|near me|close to me|closest|"
+    r"أقرب|اقرب|قريب|قريبة|قريبه|موقعي|قريب مني|قريبة مني|قريبه مني)",
+    re.IGNORECASE,
+)
+_PROXIMITY_RE = re.compile(
+    r"(nearest|nearby|near me|close to me|closest|good rating|highly rated|best rated|"
+    r"أقرب|اقرب|قريب|قريبة|قريبه|موقعي|عالي التقييم|عالية التقييم)",
+    re.IGNORECASE,
+)
+_CLINIC_RE = re.compile(r"(clinic|clinics|عيادة|عيادات|مركز|مراكز)", re.IGNORECASE)
+_DOCTOR_RE = re.compile(r"(doctor|dentist|طبيب|دكتور|طبيبة)", re.IGNORECASE)
+_HIGH_RATING_RE = re.compile(r"(highly rated|best rated|good rating|عالي التقييم|عالية التقييم)", re.IGNORECASE)
+_SPECIALTY_PATTERNS: list[tuple[str, re.Pattern]] = [
+    ("pediatric", re.compile(r"(pediatric|pedodontic|children|kids|أطفال|اطفال|طب\s+أسنان\s+الأطفال|طب\s+اسنان\s+الاطفال|طبيب\s+اطفال|اسنان\s+اطفال)", re.IGNORECASE)),
+    ("orthodontics", re.compile(r"(orthodontic|orthodontics|orthodontist|braces|تقويم|تقويم\s+اسنان|طبيب\s+تقويم)", re.IGNORECASE)),
+    ("general", re.compile(r"(general|general\s+dentistry|طب\s+عام|طبيب\s+عام|اسنان\s+عام|عام)", re.IGNORECASE)),
+    ("cosmetic", re.compile(r"(cosmetic|cosmetic\s+dentistry|aesthetic|تجميل|طب\s+تجميلي|تجميل\s+اسنان)", re.IGNORECASE)),
+    ("endodontics", re.compile(r"(endodontic|endodontics|root\s+canal|علاج\s+عصب|علاج\s+العصب|عصب)", re.IGNORECASE)),
+    ("implants", re.compile(r"(implant|implants|implantology|زراعة|زراعه|زراعة\s+اسنان|زراعه\s+اسنان)", re.IGNORECASE)),
+    ("surgery", re.compile(r"(oral\s+surgery|oral\s+surgeon|surgeon|surgery|maxillofacial|جراحة|جراحه|جراحة\s+فم|جراحه\s+فم)", re.IGNORECASE)),
+]
+
+
+def _valid_location(location: dict | None) -> tuple[float, float] | None:
+    if not isinstance(location, dict):
+        return None
+    try:
+        lat = float(location.get("latitude"))
+        lon = float(location.get("longitude"))
+    except (TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return lat, lon
+
+
+def _is_proximity_query(message: str) -> bool:
+    return bool(_PROXIMITY_RE.search(message or ""))
+
+
+def _is_location_intent(message: str) -> bool:
+    return bool(_LOCATION_INTENT_RE.search(message or ""))
+
+
+def _requested_entity(message: str) -> str:
+    if _CLINIC_RE.search(message or "") and not _DOCTOR_RE.search(message or ""):
+        return "clinic"
+    return "doctor"
+
+
+def _requested_specialty(message: str) -> str | None:
+    for canonical, pattern in _SPECIALTY_PATTERNS:
+        if pattern.search(message or ""):
+            return canonical
+    return None
+
+
+def _quote(value: object) -> str:
+    return str(value or "").replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _location_request_marker(entity: str) -> str:
+    label = "clinic" if entity == "clinic" else "doctor"
+    return (
+        f"To find the nearest {label}, please share your location or enter it manually.\n"
+        f'[[LOCATION_REQUEST entity="{entity}" message="To find the nearest {label}, please share your location or enter it manually."]]'
+    )
+
+
+def _doctor_card_marker(item: dict) -> str:
+    return (
+        '[[DOCTOR_CARD '
+        f'doctor_id="{_quote(item.get("dentist_id"))}" '
+        f'doctor_name="{_quote(item.get("name"))}" '
+        f'specialty="{_quote(item.get("specialization"))}" '
+        f'clinic_name="{_quote(item.get("clinic_name"))}" '
+        f'doctor_rating_average="{_quote(item.get("rating_average"))}" '
+        f'doctor_rating_count="{_quote(item.get("rating_count"))}" '
+        f'clinic_rating_average="{_quote(item.get("clinic_rating_average"))}" '
+        f'clinic_rating_count="{_quote(item.get("clinic_rating_count"))}" '
+        f'address_label="{_quote(item.get("address_label"))}" '
+        f'distance_km="{_quote(item.get("distance_km"))}" '
+        f'working_days="{_quote(item.get("working_days"))}" '
+        f'working_hours="{_quote(item.get("working_hours") or "varies")}"]]'
+    )
+
+
+def _clinic_card_marker(item: dict) -> str:
+    return (
+        '[[CLINIC_CARD '
+        f'clinic_id="{_quote(item.get("clinic_id"))}" '
+        f'clinic_name="{_quote(item.get("name"))}" '
+        f'clinic_rating_average="{_quote(item.get("rating_average"))}" '
+        f'clinic_rating_count="{_quote(item.get("rating_count"))}" '
+        f'address_label="{_quote(item.get("address_label"))}" '
+        f'distance_km="{_quote(item.get("distance_km"))}" '
+        f'doctors_count="{_quote(item.get("doctors_count"))}"]]'
+    )
+
+
+def _handle_proximity_query(message: str, patient_location: dict | None) -> str | None:
+    if not _is_proximity_query(message):
+        return None
+
+    entity = _requested_entity(message)
+    high_rating = bool(_HIGH_RATING_RE.search(message or ""))
+    needs_location = _is_location_intent(message)
+    specialty = _requested_specialty(message)
+
+    if high_rating and not needs_location and entity == "doctor":
+        if not AGENT_USE_MYSQL_READTHROUGH:
+            return "High-rating doctor search requires OdontoX MySQL rating data. Please try normal doctor search."
+        doctors = high_rated_doctors_mysql(specialty=specialty, limit=5)
+        if not doctors:
+            if specialty:
+                return "I could not find rated doctors for that specialty."
+            return "I could not find doctors with patient ratings yet."
+        has_rated_results = any(int(item.get("rating_count") or 0) > 0 for item in doctors)
+        label = "Highest-rated matching doctors"
+        if specialty:
+            label += f" for {specialty} specialty"
+        lines = [f"{label}:"]
+        if not has_rated_results:
+            lines.append("No patient-rated doctors matched yet, so I am showing available matching doctors without ratings.")
+        lines.extend(_doctor_card_marker(item) for item in doctors)
+        return "\n".join(lines)
+
+    location = _valid_location(patient_location)
+    if location is None:
+        return _location_request_marker(entity)
+
+    if not AGENT_USE_MYSQL_READTHROUGH:
+        return "Nearby search requires OdontoX MySQL location data. Please try normal clinic or doctor search."
+
+    lat, lon = location
+    if entity == "clinic":
+        clinics = nearest_clinics_mysql(lat, lon, limit=5)
+        if not clinics:
+            return "I could not find clinics with listed coordinates near your location."
+        lines = ["Nearest clinics ranked by real coordinates:"]
+        lines.extend(_clinic_card_marker(item) for item in clinics)
+        return "\n".join(lines)
+
+    doctors = nearest_doctors_mysql(
+        lat,
+        lon,
+        specialty=specialty,
+        high_rating=high_rating,
+        limit=5,
+    )
+    if not doctors:
+        if specialty:
+            counts = specialty_doctor_counts_mysql(specialty)
+            if counts.get("specialty_matches", 0) > 0 and counts.get("with_coordinates", 0) == 0:
+                return "We have doctors for this specialty, but none have listed locations yet."
+            return "I could not find doctors available for that specialty."
+        return "I could not find doctors with listed coordinates near your location."
+    label = "Nearest matching doctors ranked by real coordinates"
+    if specialty:
+        label += f" and {specialty} specialty"
+    lines = [f"{label}:"]
+    lines.extend(_doctor_card_marker(item) for item in doctors)
+    return "\n".join(lines)
 
 
 def _dump(payload: dict) -> str:
@@ -399,8 +569,14 @@ def run_agent_chat(
     patient_phone: str | None = None,
     patient_name: str | None = None,
     booking_grant_token: str | None = None,
+    patient_location: dict | None = None,
+    location_permission_state: str | None = None,
 ) -> str:
     _booking_grant_token_var.set(booking_grant_token)
+    proximity_reply = _handle_proximity_query(message, patient_location)
+    if proximity_reply is not None:
+        return proximity_reply
+
     executor = get_agent_executor()
     thread_id = patient_phone or str(uuid4())
 
@@ -409,6 +585,10 @@ def run_agent_chat(
         extra.append(f"patient_phone={patient_phone}")
     if patient_name:
         extra.append(f"patient_name={patient_name}")
+    if _valid_location(patient_location):
+        extra.append("has_patient_location=true")
+    if location_permission_state:
+        extra.append(f"location_permission_state={location_permission_state}")
 
     final_message = message.strip()
     if extra:

@@ -45,6 +45,58 @@ All backend endpoints are mounted under `/api` (`/OdontoX/backend/src/app.js:24`
 | POST | `/api/ai/chat-stream` |
 | POST | `/api/ai/scheduling-chat` |
 
+### Scheduling Chat Proximity Payload
+- `/api/ai/scheduling-chat` accepts optional temporary location fields for the
+  Scheduling Assistant only:
+
+```json
+{
+  "message": "nearest highly rated pediatric dentist near me",
+  "patient_location": {
+    "latitude": 31.9539,
+    "longitude": 35.9106
+  },
+  "location_permission_state": "granted"
+}
+```
+
+- `location_permission_state` is one of `granted`, `denied`, `manual`, or
+  `unknown`.
+- `latitude` must be between `-90` and `90`; `longitude` must be between `-180`
+  and `180`.
+- Patient coordinates are request-scoped scheduling context. They are passed to
+  the Python scheduling agent for deterministic proximity ranking and are not
+  stored as patient profile data.
+- Browser geolocation is requested only after the patient agrees in the
+  Scheduling Assistant UI. Manual latitude/longitude entry remains available.
+  Address lookup uses the Google Maps browser geocoder when it is already
+  loaded; otherwise the UI explains that Google Maps geocoding is required and
+  keeps manual coordinates as the fallback.
+- The backend validates coordinate ranges before calling the Python scheduling
+  provider. Safe scheduling context records only whether a location exists and
+  the permission state; raw patient coordinates are not persisted and should not
+  be logged.
+- Clinic proximity results are ranked by deterministic Haversine distance using
+  stored clinic coordinates. Clinic cards include `distance_km`, aggregate
+  clinic rating/count, address/location, and doctor count when available.
+- Doctor proximity results use an effective doctor location: assigned dentists
+  inherit their clinic coordinates, while independent dentists use dentist
+  location columns. Missing effective coordinates are excluded from strict
+  nearest-doctor results. Doctor cards include `distance_km`, doctor
+  `rating_average`/`rating_count`, clinic rating fields when applicable,
+  address/location, and working schedule context where available.
+- High-rated doctor requests use real aggregate `rating_average` and
+  `rating_count`. When rated doctors exist, unrated doctors are excluded from
+  high-rated responses; if no rated matches exist, the assistant must make the
+  fallback clear and must not invent ratings.
+- Explicit specialty requests are canonicalized and filtered before ranking.
+  Supported canonical specialties are pediatric, orthodontics, general,
+  cosmetic, endodontics/root canal, implants, and surgery/oral surgery. Arabic
+  and English variants are normalized, including hamza forms, `ة`/`ه`,
+  `أسنان`/`اسنان`, tatweel, whitespace, and English case. Explicit specialty
+  requests do not fall back to unrelated doctors; no-match and no-coordinate
+  states return clear messages.
+
 ### Patient AI Chat Persistence Notes
 - Patient AI saved chats use existing `chat_sessions` / `messages` with `type='ai'`, `patient_id` set to the authenticated patient, and `dentist_id=NULL`.
 - Patient chat list responses include `is_pinned`.

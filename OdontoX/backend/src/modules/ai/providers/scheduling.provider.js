@@ -35,6 +35,7 @@ const serializeDoctorCardMarker = (attrs) => {
     "clinic_rating_average",
     "clinic_rating_count",
     "address_label",
+    "distance_km",
   ];
   const keys = [...orderedKeys, ...Object.keys(attrs).filter((key) => !orderedKeys.includes(key))];
   const body = keys
@@ -84,7 +85,14 @@ const enrichDoctorCardMarkers = async (reply) => {
   return enrichedReply;
 };
 
-const getSchedulingReply = async ({ message, patientPhone = null, patientName = null, bookingGrantToken = null }) => {
+const getSchedulingReply = async ({
+  message,
+  patientPhone = null,
+  patientName = null,
+  bookingGrantToken = null,
+  patientLocation = null,
+  locationPermissionState = "unknown",
+}) => {
   if (!usePythonSchedulingService()) {
     // Feature flag intentionally off: dev/local mode using mock by design.
     return generateMockSchedulingReply({ message, patientPhone, patientName });
@@ -96,6 +104,8 @@ const getSchedulingReply = async ({ message, patientPhone = null, patientName = 
       patientPhone,
       patientName,
       bookingGrantToken,
+      patientLocation,
+      locationPermissionState,
     });
     return enrichDoctorCardMarkers(result.reply || "No response from scheduling agent.");
   } catch (error) {

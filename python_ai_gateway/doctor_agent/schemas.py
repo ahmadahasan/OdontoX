@@ -52,6 +52,8 @@ class AgentChatRequest(BaseModel):
     patient_phone: str | None = None
     patient_name: str | None = None
     booking_grant_token: str | None = None
+    patient_location: dict | None = None
+    location_permission_state: str | None = None
 
 
 class ScheduleUpsertRequest(BaseModel):

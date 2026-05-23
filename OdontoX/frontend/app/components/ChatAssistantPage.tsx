@@ -1046,8 +1046,29 @@ type DoctorCardContext = {
   clinicRatingAverage?: number | null;
   clinicRatingCount?: number | null;
   addressLabel?: string;
+  distanceKm?: number | null;
   workingDays: string[]; // lowercase 3-letter codes, e.g. ["mon","wed","fri"]
   workingHours?: string; // "HH:MM-HH:MM" or "varies"
+};
+
+type ClinicCardContext = {
+  clinicId: number;
+  clinicName: string;
+  clinicRatingAverage?: number | null;
+  clinicRatingCount?: number | null;
+  addressLabel?: string;
+  distanceKm?: number | null;
+  doctorsCount?: number | null;
+};
+
+type LocationRequestContext = {
+  entity?: "doctor" | "clinic";
+  message?: string;
+};
+
+type PatientLocation = {
+  latitude: number;
+  longitude: number;
 };
 
 type SchedulePickerContext = {
@@ -1061,6 +1082,9 @@ type SchedulingMessage = {
   role: "user" | "assistant" | "system";
   text: string;
   card?: DoctorCardContext | null;
+  cards?: DoctorCardContext[];
+  clinicCards?: ClinicCardContext[];
+  locationRequest?: LocationRequestContext | null;
   picker?: SchedulePickerContext | null;
 };
 
@@ -1109,18 +1133,22 @@ function _parseOptionalNumber(raw: string | undefined): number | null {
 function extractSchedulingMarkers(text: string): {
   text: string;
   card: DoctorCardContext | null;
+  cards: DoctorCardContext[];
+  clinicCards: ClinicCardContext[];
+  locationRequest: LocationRequestContext | null;
   picker: SchedulePickerContext | null;
 } {
-  const cardRe = /\[\[\s*DOCTOR_CARD\s+([^\]]+?)\s*\]\]/i;
+  const cardRe = /\[\[\s*DOCTOR_CARD\s+([^\]]+?)\s*\]\]/gi;
+  const clinicCardRe = /\[\[\s*CLINIC_CARD\s+([^\]]+?)\s*\]\]/gi;
+  const locationRequestRe = /\[\[\s*LOCATION_REQUEST\s+([^\]]+?)\s*\]\]/i;
   const pickerRe = /\[\[\s*SCHEDULE_PICKER\s+([^\]]+?)\s*\]\]/i;
 
-  let card: DoctorCardContext | null = null;
-  const cardMatch = text.match(cardRe);
-  if (cardMatch) {
+  const cards: DoctorCardContext[] = [];
+  for (const cardMatch of text.matchAll(cardRe)) {
     const attrs = _parseMarkerAttrs(cardMatch[1]);
     const doctorId = Number(attrs.doctor_id);
     if (Number.isFinite(doctorId) && doctorId > 0) {
-      card = {
+      cards.push({
         doctorId,
         doctorName: attrs.doctor_name || "",
         specialty: attrs.specialty || undefined,
@@ -1130,10 +1158,38 @@ function extractSchedulingMarkers(text: string): {
         clinicRatingAverage: _parseOptionalNumber(attrs.clinic_rating_average),
         clinicRatingCount: _parseOptionalNumber(attrs.clinic_rating_count),
         addressLabel: attrs.address_label || undefined,
+        distanceKm: _parseOptionalNumber(attrs.distance_km),
         workingDays: _parseWorkingDays(attrs.working_days),
         workingHours: attrs.working_hours || undefined,
-      };
+      });
     }
+  }
+
+  const clinicCards: ClinicCardContext[] = [];
+  for (const clinicMatch of text.matchAll(clinicCardRe)) {
+    const attrs = _parseMarkerAttrs(clinicMatch[1]);
+    const clinicId = Number(attrs.clinic_id);
+    if (Number.isFinite(clinicId) && clinicId > 0) {
+      clinicCards.push({
+        clinicId,
+        clinicName: attrs.clinic_name || "",
+        clinicRatingAverage: _parseOptionalNumber(attrs.clinic_rating_average),
+        clinicRatingCount: _parseOptionalNumber(attrs.clinic_rating_count),
+        addressLabel: attrs.address_label || undefined,
+        distanceKm: _parseOptionalNumber(attrs.distance_km),
+        doctorsCount: _parseOptionalNumber(attrs.doctors_count),
+      });
+    }
+  }
+
+  let locationRequest: LocationRequestContext | null = null;
+  const locationMatch = text.match(locationRequestRe);
+  if (locationMatch) {
+    const attrs = _parseMarkerAttrs(locationMatch[1]);
+    locationRequest = {
+      entity: attrs.entity === "clinic" ? "clinic" : "doctor",
+      message: attrs.message || undefined,
+    };
   }
 
   let picker: SchedulePickerContext | null = null;
@@ -1150,8 +1206,8 @@ function extractSchedulingMarkers(text: string): {
     }
   }
 
-  const cleaned = text.replace(cardRe, "").replace(pickerRe, "").trim();
-  return { text: cleaned, card, picker };
+  const cleaned = text.replace(cardRe, "").replace(clinicCardRe, "").replace(locationRequestRe, "").replace(pickerRe, "").trim();
+  return { text: cleaned, card: cards[0] || null, cards, clinicCards, locationRequest, picker };
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -1201,6 +1257,7 @@ function DoctorCard({
     card.clinicRatingAverage != null && clinicRatingCount > 0
       ? `${card.clinicRatingAverage.toFixed(1)} / 5 (${clinicRatingCount} review${clinicRatingCount === 1 ? "" : "s"})`
       : "No ratings yet";
+  const distanceText = card.distanceKm != null ? `${card.distanceKm.toFixed(1)} km away` : "Distance unavailable";
 
   return (
     <div className="w-full max-w-[640px] rounded-[24px] border border-white/25 bg-white/5 p-5">
@@ -1244,6 +1301,7 @@ function DoctorCard({
       <div className="mt-3 rounded-2xl border border-white/12 bg-black/15 px-3 py-2 text-[11px] text-white/65">
         <p className="text-white/45">Location</p>
         <p className="mt-1 text-white/85">{card.addressLabel || "Location not listed"}</p>
+        <p className="mt-1 text-white/70">{distanceText}</p>
       </div>
 
       {(dayList || card.workingHours) ? (
@@ -1283,6 +1341,150 @@ function DoctorCard({
           {confirmed ? "Confirming…" : "Confirm Doctor"}
         </button>
       </div>
+    </div>
+  );
+}
+
+function ClinicCard({ card }: { card: ClinicCardContext }) {
+  const ratingCount = Number(card.clinicRatingCount || 0);
+  const ratingText =
+    card.clinicRatingAverage != null && ratingCount > 0
+      ? `${card.clinicRatingAverage.toFixed(1)} / 5 (${ratingCount} review${ratingCount === 1 ? "" : "s"})`
+      : "No ratings yet";
+  const distanceText = card.distanceKm != null ? `${card.distanceKm.toFixed(1)} km away` : "Distance unavailable";
+
+  return (
+    <div className="w-full max-w-[640px] rounded-[24px] border border-white/25 bg-white/5 p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-[15px] font-semibold text-white/95">{card.clinicName || `Clinic #${card.clinicId}`}</p>
+          <p className="mt-1 text-[11px] text-white/60">{card.addressLabel || "Location not listed"}</p>
+        </div>
+        <p className="shrink-0 rounded-full border border-white/15 bg-black/20 px-3 py-1 text-[11px] text-white/75">
+          {distanceText}
+        </p>
+      </div>
+      <div className="mt-4 grid gap-2 text-[11px] text-white/65 sm:grid-cols-2">
+        <div className="rounded-2xl border border-white/12 bg-black/15 px-3 py-2">
+          <p className="text-white/45">Clinic rating</p>
+          <p className="mt-1 font-semibold text-white/88">★ {ratingText}</p>
+        </div>
+        <div className="rounded-2xl border border-white/12 bg-black/15 px-3 py-2">
+          <p className="text-white/45">Available doctors</p>
+          <p className="mt-1 font-semibold text-white/88">
+            {card.doctorsCount != null ? card.doctorsCount : "Unavailable"}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function LocationRequestCard({
+  request,
+  onUseCurrentLocation,
+  onManualSubmit,
+  locating,
+  manualError,
+}: {
+  request: LocationRequestContext;
+  onUseCurrentLocation: () => void;
+  onManualSubmit: (location: PatientLocation) => void;
+  locating: boolean;
+  manualError?: string;
+}) {
+  const [manualLat, setManualLat] = useState("");
+  const [manualLng, setManualLng] = useState("");
+  const [manualAddress, setManualAddress] = useState("");
+  const [localError, setLocalError] = useState("");
+  const submitManual = () => {
+    const latitude = Number(manualLat);
+    const longitude = Number(manualLng);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      setLocalError("Enter valid latitude and longitude values.");
+      return;
+    }
+    setLocalError("");
+    onManualSubmit({ latitude, longitude });
+  };
+  const submitAddress = () => {
+    const address = manualAddress.trim();
+    const googleRuntime = (window as unknown as { google?: { maps?: { Geocoder?: new () => { geocode: Function } } } }).google;
+    if (!address) {
+      setLocalError("Enter an address or use coordinates.");
+      return;
+    }
+    if (!googleRuntime?.maps?.Geocoder) {
+      setLocalError("Address lookup requires Google Maps geocoding. Enter latitude and longitude manually.");
+      return;
+    }
+    const geocoder = new googleRuntime.maps.Geocoder();
+    geocoder.geocode({ address }, (results: unknown, status: string) => {
+      const first = Array.isArray(results) ? results[0] : null;
+      const location = first?.geometry?.location;
+      if (status !== "OK" || !location) {
+        setLocalError("Address was not found. Enter latitude and longitude manually.");
+        return;
+      }
+      onManualSubmit({ latitude: location.lat(), longitude: location.lng() });
+    });
+  };
+
+  return (
+    <div className="w-full max-w-[640px] rounded-[24px] border border-emerald-200/30 bg-emerald-500/10 p-5">
+      <p className="text-sm font-semibold text-white/95">
+        {request.message || "To find nearby options, please share your location or enter it manually."}
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onUseCurrentLocation}
+          disabled={locating}
+          className="rounded-full bg-white px-4 py-2 text-[12px] font-bold text-black transition hover:bg-white/85 disabled:cursor-wait disabled:opacity-60"
+        >
+          {locating ? "Requesting..." : "Use my current location"}
+        </button>
+      </div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+        <input
+          value={manualLat}
+          onChange={(event) => setManualLat(event.target.value)}
+          placeholder="Latitude"
+          className="rounded-xl border border-white/25 bg-black/20 px-3 py-2 text-[12px] text-white outline-none placeholder:text-white/40"
+        />
+        <input
+          value={manualLng}
+          onChange={(event) => setManualLng(event.target.value)}
+          placeholder="Longitude"
+          className="rounded-xl border border-white/25 bg-black/20 px-3 py-2 text-[12px] text-white outline-none placeholder:text-white/40"
+        />
+        <button
+          type="button"
+          onClick={submitManual}
+          className="rounded-xl border border-white/35 px-4 py-2 text-[12px] font-bold text-white transition hover:bg-white/10"
+        >
+          Use coordinates
+        </button>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+        <input
+          value={manualAddress}
+          onChange={(event) => setManualAddress(event.target.value)}
+          placeholder="Address, if Google Maps is available"
+          className="rounded-xl border border-white/25 bg-black/20 px-3 py-2 text-[12px] text-white outline-none placeholder:text-white/40"
+        />
+        <button
+          type="button"
+          onClick={submitAddress}
+          className="rounded-xl border border-white/35 px-4 py-2 text-[12px] font-bold text-white transition hover:bg-white/10"
+        >
+          Use address
+        </button>
+      </div>
+      <p className="mt-2 text-[11px] text-white/55">
+        Location is used only for this scheduling interaction and is not stored.
+      </p>
+      {manualError || localError ? <p className="mt-2 text-[11px] text-rose-100">{manualError || localError}</p> : null}
     </div>
   );
 }
@@ -1637,6 +1839,11 @@ export function ChatAssistantPage() {
   const [chatMode, setChatMode] = useState<ChatMode>("assistant");
   const [schedulingMessages, setSchedulingMessages] = useState<SchedulingMessage[]>([]);
   const [schedulingInput, setSchedulingInput] = useState("");
+  const [schedulingLocation, setSchedulingLocation] = useState<PatientLocation | null>(null);
+  const [locationPermissionState, setLocationPermissionState] = useState<"granted" | "denied" | "manual" | "unknown">("unknown");
+  const [pendingLocationQuery, setPendingLocationQuery] = useState("");
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState("");
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const [viewerReport, setViewerReport] =
     useState<Extract<MessageContent, { type: "analysis_report" }> | null>(null);
@@ -2322,7 +2529,7 @@ export function ChatAssistantPage() {
     }
   }
 
-  async function sendSchedulingMessage(rawText: string) {
+  async function sendSchedulingMessage(rawText: string, locationOverride?: PatientLocation | null, permissionOverride?: "granted" | "denied" | "manual" | "unknown") {
     if (!token || sending || !rawText.trim()) {
       return;
     }
@@ -2341,16 +2548,26 @@ export function ChatAssistantPage() {
           method: "POST",
           token,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: userText }),
+          body: JSON.stringify({
+            message: userText,
+            patient_location: locationOverride ?? schedulingLocation ?? undefined,
+            location_permission_state: permissionOverride || locationPermissionState,
+          }),
         },
       );
 
-      const { text: cleanedText, card, picker } = extractSchedulingMarkers(response.data.reply);
+      const { text: cleanedText, card, cards, clinicCards, locationRequest, picker } = extractSchedulingMarkers(response.data.reply);
+      if (locationRequest) {
+        setPendingLocationQuery(userText);
+      }
       const assistantMsg: SchedulingMessage = {
         id: Date.now() + 1,
         role: "assistant",
         text: cleanedText || response.data.reply,
         card,
+        cards,
+        clinicCards,
+        locationRequest,
         picker,
       };
       setSchedulingMessages((current) => [...current, assistantMsg]);
@@ -2373,6 +2590,45 @@ export function ChatAssistantPage() {
     const userText = schedulingInput.trim();
     setSchedulingInput("");
     await sendSchedulingMessage(userText);
+  }
+
+  async function submitLocationForPendingQuery(location: PatientLocation, permissionState: "granted" | "manual") {
+    setSchedulingLocation(location);
+    setLocationPermissionState(permissionState);
+    setLocationError("");
+    const query = pendingLocationQuery || schedulingInput.trim();
+    if (query) {
+      await sendSchedulingMessage(query, location, permissionState);
+    }
+  }
+
+  function requestBrowserLocation() {
+    if (!navigator.geolocation) {
+      setLocationPermissionState("denied");
+      setLocationError("Browser location is unavailable. Enter latitude and longitude manually.");
+      return;
+    }
+
+    setLocating(true);
+    setLocationError("");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLocating(false);
+        void submitLocationForPendingQuery(
+          {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          },
+          "granted",
+        );
+      },
+      () => {
+        setLocating(false);
+        setLocationPermissionState("denied");
+        setLocationError("Location permission was denied. Enter latitude and longitude manually.");
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
+    );
   }
 
   return (
@@ -2578,15 +2834,29 @@ export function ChatAssistantPage() {
                               <p className="whitespace-pre-wrap text-sm leading-6 text-white/90">{msg.text}</p>
                             </div>
                           ) : null}
-                          {msg.card ? (
+                          {msg.locationRequest ? (
+                            <LocationRequestCard
+                              request={msg.locationRequest}
+                              locating={locating}
+                              manualError={locationError}
+                              onUseCurrentLocation={requestBrowserLocation}
+                              onManualSubmit={(location) => {
+                                void submitLocationForPendingQuery(location, "manual");
+                              }}
+                            />
+                          ) : null}
+                          {(msg.cards && msg.cards.length > 0 ? msg.cards : msg.card ? [msg.card] : []).map((card, index) => (
                             <DoctorCard
-                              key={`card-${msg.id}`}
-                              card={msg.card}
+                              key={`card-${msg.id}-${card.doctorId}-${index}`}
+                              card={card}
                               onConfirm={(text) => {
                                 void sendSchedulingMessage(text);
                               }}
                             />
-                          ) : null}
+                          ))}
+                          {(msg.clinicCards || []).map((card, index) => (
+                            <ClinicCard key={`clinic-card-${msg.id}-${card.clinicId}-${index}`} card={card} />
+                          ))}
                           {msg.picker && token ? (
                             <SchedulePickerCard
                               key={`picker-${msg.id}`}

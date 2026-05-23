@@ -8,12 +8,14 @@ Feature-flagged via AGENT_USE_MYSQL_READTHROUGH env var.
 
 from __future__ import annotations
 
+import logging
 import os
 import time as _time
 from contextlib import contextmanager
 from datetime import date, time
 from functools import wraps
 from itertools import product
+from math import asin, cos, radians, sin, sqrt
 from typing import Any
 
 from sqlalchemy import create_engine, text
@@ -26,6 +28,7 @@ _SessionLocal = None
 
 _cache: dict[str, tuple[float, Any]] = {}
 _CACHE_TTL_S = 60
+logger = logging.getLogger(__name__)
 
 
 def _get_engine():
@@ -70,6 +73,30 @@ def _cached(ttl: float = _CACHE_TTL_S):
 # ---------------------------------------------------------------------------
 
 ROLE_DENTIST = 2  # roles table: 1=admin, 2=dentist, 3=patient
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Deterministic great-circle distance in kilometers."""
+    radius_km = 6371.0088
+    d_lat = radians(lat2 - lat1)
+    d_lon = radians(lon2 - lon1)
+    r_lat1 = radians(lat1)
+    r_lat2 = radians(lat2)
+    a = sin(d_lat / 2) ** 2 + cos(r_lat1) * cos(r_lat2) * sin(d_lon / 2) ** 2
+    return 2 * radius_km * asin(sqrt(a))
+
+
+def _safe_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _round_distance(value: float | None) -> float | None:
+    return round(value, 1) if value is not None else None
 
 
 # ---------------------------------------------------------------------------
@@ -159,8 +186,10 @@ def _transliterate_arabic(s: str) -> str:
 # English spelling stored in the DB.
 _SPECIALTY_ALIASES: dict[str, list[str]] = {
     # Pediatric
-    "اسنان اطفال": ["pediatric", "pediatrics", "children"],
-    "اطفال": ["pediatric", "pediatrics"],
+    "اسنان اطفال": ["pediatric", "pediatrics", "paediatric", "paediatrics", "pedodontic", "pedodontics", "children", "child", "kids"],
+    "طبيب اطفال": ["pediatric", "pediatrics", "paediatric", "paediatrics", "pedodontic", "pedodontics", "children", "child", "kids"],
+    "دكتور اطفال": ["pediatric", "pediatrics", "paediatric", "paediatrics", "pedodontic", "pedodontics", "children", "child", "kids"],
+    "اطفال": ["pediatric", "pediatrics", "paediatric", "paediatrics", "pedodontic", "pedodontics", "children", "child", "kids"],
     # Orthodontic
     "تقويم": ["orthodontic", "orthodontist", "orthodontics", "braces"],
     "تقويم اسنان": ["orthodontic", "orthodontist", "braces"],
@@ -201,10 +230,11 @@ def _normalize_arabic(s: str) -> str:
     if not s:
         return ""
     out = s.lower()
+    out = out.replace("\u0640", "")
     out = out.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
     out = out.replace("ى", "ي")
     out = out.replace("ة", "ه")
-    return out.strip()
+    return " ".join(out.split())
 
 
 # Build a normalized-key lookup so taa-marbuta / hamza / alif-maksura
@@ -212,6 +242,45 @@ def _normalize_arabic(s: str) -> str:
 # This must happen AFTER `_normalize_arabic` is defined.
 _SPECIALTY_ALIASES_NORMALIZED: dict[str, list[str]] = {
     _normalize_arabic(k): v for k, v in _SPECIALTY_ALIASES.items()
+}
+
+_SPECIALTY_CANONICAL_TERMS: dict[str, list[str]] = {
+    "pediatric": [
+        "pediatric", "pediatrics", "paediatric", "paediatrics",
+        "pedodontic", "pedodontics", "children", "child", "kids",
+        "طبيب اطفال", "دكتور اطفال", "اطفال", "الاطفال",
+        "اسنان اطفال", "طب اطفال", "طب اسنان الاطفال",
+    ],
+    "orthodontics": [
+        "orthodontic", "orthodontics", "orthodontist", "braces",
+        "تقويم", "تقويم اسنان", "طبيب تقويم", "دكتور تقويم",
+    ],
+    "general": [
+        "general", "general dentistry",
+        "عام", "عامه", "طب عام", "اسنان عامه",
+    ],
+    "cosmetic": [
+        "cosmetic", "cosmetic dentistry", "aesthetic", "whitening",
+        "تجميل", "طب تجميلي", "تجميل اسنان", "تبييض",
+    ],
+    "endodontics": [
+        "endodontic", "endodontics", "root canal",
+        "عصب", "علاج عصب", "علاج العصب",
+    ],
+    "implants": [
+        "implant", "implants", "implantology",
+        "زراعه", "زراعه اسنان",
+    ],
+    "surgery": [
+        "surgery", "surgeon", "oral surgery", "oral surgeon", "maxillofacial",
+        "جراحه", "جراحه فم", "جراحه اسنان",
+    ],
+}
+
+_SPECIALTY_CANONICAL_INDEX: dict[str, str] = {
+    _normalize_arabic(term): canonical
+    for canonical, terms in _SPECIALTY_CANONICAL_TERMS.items()
+    for term in terms
 }
 
 
@@ -268,6 +337,15 @@ def _specialty_candidates(query: str) -> list[str]:
             if a not in candidates:
                 candidates.append(a)
 
+    # Match compact multi-word specialty phrases inside natural questions such
+    # as "شو أقرب طبيب أطفال" without requiring the caller to pre-extract the
+    # exact alias phrase.
+    for alias_key, alias_values in _SPECIALTY_ALIASES_NORMALIZED.items():
+        if alias_key and alias_key in normalized:
+            for a in alias_values:
+                if a not in candidates:
+                    candidates.append(a)
+
     # Per-token lookup so multi-word queries like "دكتور تقويم" still resolve.
     for token in normalized.split():
         token_aliases = _SPECIALTY_ALIASES_NORMALIZED.get(token)
@@ -275,6 +353,44 @@ def _specialty_candidates(query: str) -> list[str]:
             for a in token_aliases:
                 if a not in candidates:
                     candidates.append(a)
+
+    return candidates
+
+
+def _specialty_matches(specialization: str, specialty_terms: list[str]) -> bool:
+    if not specialty_terms:
+        return True
+    haystack_raw = (specialization or "").lower()
+    haystack_normalized = _normalize_arabic(haystack_raw)
+    return any(
+        term.lower() in haystack_raw or _normalize_arabic(term.lower()) in haystack_normalized
+        for term in specialty_terms
+    )
+
+
+def canonical_specialty_from_text(text: str | None) -> str | None:
+    normalized = _normalize_arabic((text or "").lower())
+    if not normalized:
+        return None
+    for term, canonical in _SPECIALTY_CANONICAL_INDEX.items():
+        if term and term in normalized:
+            return canonical
+    return None
+
+
+def _canonical_specialty_terms(specialty: str | None) -> list[str]:
+    cleaned = (specialty or "").strip()
+    if not cleaned:
+        return []
+
+    canonical = cleaned if cleaned in _SPECIALTY_CANONICAL_TERMS else canonical_specialty_from_text(cleaned)
+    candidates = list(_SPECIALTY_CANONICAL_TERMS.get(canonical or "", []))
+
+    for alias in _specialty_candidates(cleaned):
+        if alias not in candidates:
+            candidates.append(alias)
+    if cleaned and cleaned not in candidates:
+        candidates.append(cleaned)
 
     return candidates
 
@@ -630,6 +746,322 @@ def list_doctors_by_clinic_mysql(clinic_id: int) -> list[dict]:
             {"id": r[0], "full_name": r[1], "specialty": r[2] or "General Dentistry"}
             for r in rows
         ]
+
+
+def nearest_clinics_mysql(latitude: float, longitude: float, limit: int = 5) -> list[dict]:
+    """Return clinics with real coordinates ranked by distance, then rating."""
+    with get_mysql_session() as session:
+        rows = session.execute(text("""
+            SELECT c.id, c.name, c.address_label, c.latitude, c.longitude,
+                   cr.rating_average, cr.rating_count,
+                   COUNT(DISTINCT d.user_id) AS doctors_count
+            FROM clinics c
+            LEFT JOIN dentists d ON d.clinic_id = c.id
+            LEFT JOIN users u ON u.id = d.user_id AND u.role_id = :role AND u.is_active = 1
+            LEFT JOIN (
+                SELECT clinic_id, ROUND(AVG(rating), 2) AS rating_average, COUNT(*) AS rating_count
+                FROM clinic_ratings
+                GROUP BY clinic_id
+            ) cr ON cr.clinic_id = c.id
+            WHERE c.latitude IS NOT NULL AND c.longitude IS NOT NULL
+            GROUP BY c.id, c.name, c.address_label, c.latitude, c.longitude, cr.rating_average, cr.rating_count
+        """), {"role": ROLE_DENTIST}).fetchall()
+
+    items: list[dict] = []
+    for r in rows:
+        lat = _safe_float(r[3])
+        lon = _safe_float(r[4])
+        if lat is None or lon is None:
+            continue
+        distance = haversine_km(latitude, longitude, lat, lon)
+        items.append({
+            "clinic_id": int(r[0]),
+            "name": r[1],
+            "address_label": r[2] or None,
+            "latitude": lat,
+            "longitude": lon,
+            "rating_average": float(r[5]) if r[5] is not None else None,
+            "rating_count": int(r[6] or 0),
+            "doctors_count": int(r[7] or 0),
+            "distance_km": _round_distance(distance),
+            "_distance_raw": distance,
+        })
+
+    items.sort(key=lambda item: (
+        item["_distance_raw"],
+        -(item["rating_average"] or 0),
+        -item["rating_count"],
+        item["name"].lower(),
+    ))
+    for item in items:
+        item.pop("_distance_raw", None)
+    return items[: max(1, min(int(limit or 5), 10))]
+
+
+def nearest_doctors_mysql(
+    latitude: float,
+    longitude: float,
+    specialty: str | None = None,
+    high_rating: bool = False,
+    limit: int = 5,
+) -> list[dict]:
+    """Return doctors with effective real coordinates ranked deterministically."""
+    specialty_terms = _canonical_specialty_terms(specialty)
+
+    with get_mysql_session() as session:
+        rows = session.execute(text("""
+            SELECT u.id, u.full_name, d.specialization,
+                   c.id AS clinic_id, c.name AS clinic_name,
+                   CASE WHEN c.id IS NOT NULL THEN c.address_label ELSE d.address_label END AS effective_address_label,
+                   CASE WHEN c.id IS NOT NULL THEN c.latitude ELSE d.latitude END AS effective_latitude,
+                   CASE WHEN c.id IS NOT NULL THEN c.longitude ELSE d.longitude END AS effective_longitude,
+                   dr.rating_average AS doctor_rating_average,
+                   dr.rating_count AS doctor_rating_count,
+                   cr.rating_average AS clinic_rating_average,
+                   cr.rating_count AS clinic_rating_count,
+                   ss.working_days,
+                   ss.first_start_time,
+                   ss.first_end_time,
+                   ss.window_count
+            FROM users u
+            JOIN dentists d ON d.user_id = u.id
+            LEFT JOIN clinics c ON c.id = d.clinic_id
+            LEFT JOIN (
+                SELECT dentist_id, ROUND(AVG(rating), 2) AS rating_average, COUNT(*) AS rating_count
+                FROM doctor_ratings
+                GROUP BY dentist_id
+            ) dr ON dr.dentist_id = u.id
+            LEFT JOIN (
+                SELECT clinic_id, ROUND(AVG(rating), 2) AS rating_average, COUNT(*) AS rating_count
+                FROM clinic_ratings
+                GROUP BY clinic_id
+            ) cr ON cr.clinic_id = c.id
+            LEFT JOIN (
+                SELECT dentist_id,
+                       GROUP_CONCAT(DISTINCT day_of_week ORDER BY FIELD(day_of_week, 'sun','mon','tue','wed','thu','fri','sat')) AS working_days,
+                       MIN(start_time) AS first_start_time,
+                       MAX(end_time) AS first_end_time,
+                       COUNT(DISTINCT CONCAT(start_time, '-', end_time)) AS window_count
+                FROM schedules
+                GROUP BY dentist_id
+            ) ss ON ss.dentist_id = u.id
+            WHERE u.role_id = :role AND u.is_active = 1
+        """), {"role": ROLE_DENTIST}).fetchall()
+
+    candidates: list[dict] = []
+    for r in rows:
+        lat = _safe_float(r[6])
+        lon = _safe_float(r[7])
+        specialization = r[2] or "General Dentistry"
+        specialty_match = _specialty_matches(specialization, specialty_terms)
+        doctor_rating = float(r[8]) if r[8] is not None else None
+        doctor_count = int(r[9] or 0)
+        start_time = str(r[13])[:5] if r[13] is not None else ""
+        end_time = str(r[14])[:5] if r[14] is not None else ""
+        working_hours = f"{start_time}-{end_time}" if start_time and end_time and int(r[15] or 0) <= 1 else "varies"
+        has_coordinates = lat is not None and lon is not None
+        distance = haversine_km(latitude, longitude, lat, lon) if has_coordinates else None
+        candidates.append({
+            "dentist_id": int(r[0]),
+            "name": r[1],
+            "specialization": specialization,
+            "normalized_specialization": _normalize_arabic(specialization.lower()),
+            "clinic_id": int(r[3]) if r[3] is not None else None,
+            "clinic_name": r[4] or None,
+            "address_label": r[5] or None,
+            "latitude": lat,
+            "longitude": lon,
+            "has_effective_coordinates": has_coordinates,
+            "rating_average": doctor_rating,
+            "rating_count": doctor_count,
+            "clinic_rating_average": float(r[10]) if r[10] is not None else None,
+            "clinic_rating_count": int(r[11] or 0),
+            "working_days": r[12] or "",
+            "working_hours": working_hours,
+            "distance_km": _round_distance(distance),
+            "_distance_raw": distance,
+            "_specialty_rank": 0 if specialty_match else 1,
+        })
+
+    specialty_items = [
+        item for item in candidates
+        if not specialty_terms or item["_specialty_rank"] == 0
+    ]
+    coordinate_items = [
+        item for item in specialty_items
+        if item["has_effective_coordinates"]
+    ]
+    items = coordinate_items
+    if high_rating:
+        rated_items = [item for item in items if item["rating_count"] > 0]
+        if rated_items:
+            items = rated_items
+        items.sort(key=lambda item: (
+            item["_specialty_rank"],
+            item["_distance_raw"],
+            -(item["rating_average"] or 0),
+            -item["rating_count"],
+            item["name"].lower(),
+        ))
+    else:
+        items.sort(key=lambda item: (
+            item["_specialty_rank"],
+            item["_distance_raw"],
+            -(item["rating_average"] or 0),
+            -item["rating_count"],
+            item["name"].lower(),
+        ))
+
+    if specialty_terms and high_rating:
+        logger.info(
+            "scheduling_proximity_specialty_diagnostics %s",
+            {
+                "requested_specialty_canonical": specialty,
+                "specialty_terms": specialty_terms,
+                "candidate_count_before_specialty": len(candidates),
+                "candidate_count_after_specialty": len(specialty_items),
+                "candidate_count_after_coordinates": len(coordinate_items),
+                "candidate_count_after_rating": len(items),
+                "top_candidates": [
+                    {
+                        "dentist_id": item["dentist_id"],
+                        "normalized_specialization": item["normalized_specialization"],
+                        "has_effective_coordinates": item["has_effective_coordinates"],
+                        "rating_count": item["rating_count"],
+                        "rating_average": item["rating_average"],
+                    }
+                    for item in items[:3]
+                ],
+            },
+        )
+
+    for item in items:
+        item.pop("_distance_raw", None)
+        item.pop("_specialty_rank", None)
+        item.pop("normalized_specialization", None)
+        item.pop("has_effective_coordinates", None)
+    return items[: max(1, min(int(limit or 5), 10))]
+
+
+def high_rated_doctors_mysql(
+    specialty: str | None = None,
+    limit: int = 5,
+) -> list[dict]:
+    """Return rated doctors first for high-rating queries that do not require location."""
+    specialty_terms = _canonical_specialty_terms(specialty)
+
+    with get_mysql_session() as session:
+        rows = session.execute(text("""
+            SELECT u.id, u.full_name, d.specialization,
+                   c.id AS clinic_id, c.name AS clinic_name,
+                   CASE WHEN c.id IS NOT NULL THEN c.address_label ELSE d.address_label END AS effective_address_label,
+                   dr.rating_average AS doctor_rating_average,
+                   dr.rating_count AS doctor_rating_count,
+                   cr.rating_average AS clinic_rating_average,
+                   cr.rating_count AS clinic_rating_count,
+                   ss.working_days,
+                   ss.first_start_time,
+                   ss.first_end_time,
+                   ss.window_count
+            FROM users u
+            JOIN dentists d ON d.user_id = u.id
+            LEFT JOIN clinics c ON c.id = d.clinic_id
+            LEFT JOIN (
+                SELECT dentist_id, ROUND(AVG(rating), 2) AS rating_average, COUNT(*) AS rating_count
+                FROM doctor_ratings
+                GROUP BY dentist_id
+            ) dr ON dr.dentist_id = u.id
+            LEFT JOIN (
+                SELECT clinic_id, ROUND(AVG(rating), 2) AS rating_average, COUNT(*) AS rating_count
+                FROM clinic_ratings
+                GROUP BY clinic_id
+            ) cr ON cr.clinic_id = c.id
+            LEFT JOIN (
+                SELECT dentist_id,
+                       GROUP_CONCAT(DISTINCT day_of_week ORDER BY FIELD(day_of_week, 'sun','mon','tue','wed','thu','fri','sat')) AS working_days,
+                       MIN(start_time) AS first_start_time,
+                       MAX(end_time) AS first_end_time,
+                       COUNT(DISTINCT CONCAT(start_time, '-', end_time)) AS window_count
+                FROM schedules
+                GROUP BY dentist_id
+            ) ss ON ss.dentist_id = u.id
+            WHERE u.role_id = :role AND u.is_active = 1
+        """), {"role": ROLE_DENTIST}).fetchall()
+
+    items: list[dict] = []
+    for r in rows:
+        specialization = r[2] or "General Dentistry"
+        specialty_match = _specialty_matches(specialization, specialty_terms)
+        if specialty_terms and not specialty_match:
+            continue
+
+        doctor_rating = float(r[6]) if r[6] is not None else None
+        doctor_count = int(r[7] or 0)
+        start_time = str(r[11])[:5] if r[11] is not None else ""
+        end_time = str(r[12])[:5] if r[12] is not None else ""
+        working_hours = f"{start_time}-{end_time}" if start_time and end_time and int(r[13] or 0) <= 1 else "varies"
+        items.append({
+            "dentist_id": int(r[0]),
+            "name": r[1],
+            "specialization": specialization,
+            "clinic_id": int(r[3]) if r[3] is not None else None,
+            "clinic_name": r[4] or None,
+            "address_label": r[5] or None,
+            "rating_average": doctor_rating,
+            "rating_count": doctor_count,
+            "clinic_rating_average": float(r[8]) if r[8] is not None else None,
+            "clinic_rating_count": int(r[9] or 0),
+            "working_days": r[10] or "",
+            "working_hours": working_hours,
+            "distance_km": None,
+            "_specialty_rank": 0 if specialty_match else 1,
+        })
+
+    rated_items = [item for item in items if item["rating_count"] > 0]
+    if rated_items:
+        items = rated_items
+
+    items.sort(key=lambda item: (
+        item["_specialty_rank"],
+        -(item["rating_average"] or 0),
+        -item["rating_count"],
+        item["name"].lower(),
+    ))
+    for item in items:
+        item.pop("_specialty_rank", None)
+    return items[: max(1, min(int(limit or 5), 10))]
+
+
+def specialty_doctor_counts_mysql(specialty: str | None) -> dict:
+    """Count active doctors matching a specialty before/after coordinate filtering."""
+    specialty_terms = _canonical_specialty_terms(specialty)
+    if not specialty_terms:
+        return {"specialty_matches": 0, "with_coordinates": 0}
+
+    with get_mysql_session() as session:
+        rows = session.execute(text("""
+            SELECT d.specialization,
+                   CASE WHEN c.id IS NOT NULL THEN c.latitude ELSE d.latitude END AS effective_latitude,
+                   CASE WHEN c.id IS NOT NULL THEN c.longitude ELSE d.longitude END AS effective_longitude
+            FROM users u
+            JOIN dentists d ON d.user_id = u.id
+            LEFT JOIN clinics c ON c.id = d.clinic_id
+            WHERE u.role_id = :role AND u.is_active = 1
+        """), {"role": ROLE_DENTIST}).fetchall()
+
+    specialty_matches = 0
+    with_coordinates = 0
+    for row in rows:
+        if not _specialty_matches(row[0] or "General Dentistry", specialty_terms):
+            continue
+        specialty_matches += 1
+        if _safe_float(row[1]) is not None and _safe_float(row[2]) is not None:
+            with_coordinates += 1
+
+    return {
+        "specialty_matches": specialty_matches,
+        "with_coordinates": with_coordinates,
+    }
 
 
 @_cached()

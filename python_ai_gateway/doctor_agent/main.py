@@ -172,6 +172,8 @@ def api_agent_chat(request: AgentChatRequest):
             patient_phone=request.patient_phone,
             patient_name=request.patient_name,
             booking_grant_token=request.booking_grant_token,
+            patient_location=request.patient_location,
+            location_permission_state=request.location_permission_state,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

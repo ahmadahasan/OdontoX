@@ -47,6 +47,9 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env u
 | Treatment Plan is slow while RAG initializes | unexpected regression: Treatment Plan should not wait for RAG warmup | verify `/ai/treatment-plan` responds while `/health` shows `rag_initializing=true`; inspect gateway logs for accidental blocking warmup or unrelated startup work |
 | Scheduling Assistant says it cannot find clinics even though MySQL has clinics | doctor-agent is not using MySQL read-through, or gateway has not restarted after env changes | `GET /ai/scheduling-agent/health` should show `config.data_source=mysql_readthrough`, `mysql_readthrough_enabled=true`, and `mysql_url_configured=true`; verify `AGENT_USE_MYSQL_READTHROUGH=true` and `MYSQL_URL` in `python_ai_gateway/.env` |
 | Scheduling Assistant finds `Nova Dent` but rejects partial Arabic/English references like `نوفا`, `عيادة نوفا`, `Nova clinic`, or `at Nova clinic` | clinic-specific normalization/alias code is missing, stale, or the gateway was not restarted after the fix | clinic resolution should strip generic words like `عيادة`, `clinic`, `center`, and `at`; `نوفا` / `نوفه` should expand to `nova`; restart the gateway and verify those examples resolve to `Nova Dent` |
+| Scheduling Assistant returns unrelated doctors for a specialty near-me query such as `بدي طبيب تقويم قريب مني` | specialty canonicalization/filtering is missing, stale, or the gateway was not restarted | explicit specialty requests should filter before ranking and never fall back to unrelated doctors. Canonical specialties include pediatric, orthodontics, general, cosmetic, endodontics/root canal, implants, and surgery/oral surgery |
+| Scheduling Assistant says no matching doctors with coordinates for a specialty even though a matching assigned doctor exists | effective location inheritance or specialty normalization may be stale | assigned dentists should inherit clinic latitude/longitude before coordinate filtering; Arabic/English specialty variants such as `طبيب اطفال`, `تقويم`, `طب تجميلي`, and `علاج عصب` should normalize before matching |
+| Scheduling Assistant address entry says geocoding is unavailable | Google Maps browser geocoder is not loaded or the address could not be resolved | address lookup depends on Google Maps geocoding. Manual latitude/longitude entry remains the fallback and should not be blocked |
 
 ## Diagnostic Commands
 - Backend health: `curl http://127.0.0.1:5000/api/health`
@@ -54,6 +57,11 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env u
 - Scheduling agent health: `curl http://127.0.0.1:8001/ai/scheduling-agent/health` (expect `config.data_source` to be `mysql_readthrough` for normal OdontoX data)
 - Scheduling clinic list: `curl http://127.0.0.1:8001/ai/scheduling-agent/api/clinics` (include `X-Internal-Auth` when `INTERNAL_AUTH_REQUIRED=true`)
 - Scheduling clinic-name matching: test `نوفا`, `عيادة نوفا`, `Nova`, `nova dent`, `Nova clinic`, and `at Nova clinic`; all should resolve to canonical `Nova Dent` when the clinic exists.
+- Scheduling proximity specialty matching: test nearest clinic, nearest doctor,
+  pediatric nearby/high-rated, orthodontics near-me without unrelated fallback,
+  high-rated doctor-only, manual latitude/longitude, and address lookup
+  fallback. Doctor proximity cards should include `distance_km`, doctor rating,
+  clinic rating/location when applicable, and address/location.
 - Backend smoke: `cd OdontoX/backend && npm run smoke`
 - Python smoke: `cd python_ai_gateway && python smoke_test.py`
 - Verify active venv: `(Get-Command python).Path` (PowerShell) — should resolve under `.venv-gateway\Scripts\`

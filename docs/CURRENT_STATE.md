@@ -9,6 +9,20 @@
 
 ## Recent Work (latest first)
 
+### Scheduling Assistant proximity search
+- Phase 3 location-aware Scheduling Assistant proximity search is implemented through the existing booking chat path, Node scheduling provider, and Python LangGraph/MySQL read-through.
+- Proximity intents such as nearest clinic/doctor, nearby, close to me, Arabic `أقرب` / `قريب من موقعي`, and nearby high-rated requests trigger a temporary location request when patient coordinates are not already available in the current scheduling interaction. Follow-up proximity questions reuse the already shared scheduling location in the chat request instead of asking again.
+- The patient UI asks before using browser geolocation and also supports manual latitude/longitude entry. Address lookup is attempted only when the Google Maps browser geocoder is available; if geocoding is unavailable or no address match is found, the UI keeps manual coordinates as the fallback and explains that address lookup requires Google Maps geocoding.
+- Patient coordinates are sent only in the current `/api/ai/scheduling-chat` request as `patient_location` and are not stored as profile/location preference data. Safe agent context records only whether a location exists plus the permission state, not raw coordinates; proximity diagnostics do not log patient coordinates.
+- MySQL read-through proximity tools rank real clinics/doctors with usable coordinates using deterministic Haversine distance. Assigned dentists inherit clinic coordinates as their effective location; independent dentists use dentist-specific coordinates. Missing-coordinate rows are excluded from strict nearest ranking.
+- Clinic proximity ranks nearest first, then uses clinic aggregate rating as a tie-breaker. Doctor proximity ranks nearest first, includes `distance_km` in `DOCTOR_CARD` payloads, and uses doctor rating fields as secondary ranking/tie-break information without inventing ratings.
+- High-rated doctor requests use backend aggregate `rating_average` and `rating_count`. When rated doctors exist, unrated doctors are excluded from high-rated results; if no rated matches exist, the assistant gives a clear fallback message instead of presenting unrated doctors as rated.
+- Explicit specialty requests are canonicalized before ranking and do not fall back to unrelated specialties. Supported canonical specialties include pediatric, orthodontics, general, cosmetic, endodontics/root canal, implants, and surgery/oral surgery. Arabic/English normalization handles hamza variants, `ة`/`ه`, `أ`/`إ`/`آ`, tatweel, whitespace, English case, and common Arabic/English specialty variants such as `طبيب اطفال`, `تقويم`, `طب عام`, `طب تجميلي`, `علاج عصب`, `زراعة`, and `جراحة فم`.
+- If an explicit specialty has no matching doctors, the assistant says no doctors are available for that specialty. If matching doctors exist but none have listed effective coordinates for a near-me request, it says doctors exist for that specialty but none have listed locations yet. It does not silently return pediatric/general/cosmetic doctors for an orthodontics request, or any other unrelated specialty.
+- Scheduling Assistant doctor cards show doctor rating, clinic rating, address/location, distance, and existing working schedule context where available. Clinic cards show clinic rating, address/location, distance, and doctor count where available, with explicit fallbacks for missing rating, location, or distance.
+- Validation covered nearest clinic, nearest doctor, pediatric nearby/high-rated returning Ahmad Daghameen, orthodontics near-me no unrelated fallback, high-rated doctor-only filtering, manual latitude/longitude, and address lookup fallback.
+- Remaining limitation: proximity ranking uses stored coordinates, aggregate ratings, canonical specialty matching, and schedule context. It does not yet perform map rendering, permanent patient location storage, distance-based global search outside Scheduling Assistant, or date-specific availability scoring beyond the existing scheduling data. Geocoding depends on Google Maps availability in the browser.
+
 ### Ratings, locations, and active admin dentist/clinic management
 - Phase 1 and Phase 2 doctor/clinic ratings and location foundations are in place. `doctor_ratings` and `clinic_ratings` keep one patient rating per target through unique `(patient_id, dentist_id)` and `(patient_id, clinic_id)` keys.
 - Patient rating writes are backend-enforced upserts. Doctor rating eligibility requires at least one completed appointment with that dentist; clinic rating eligibility requires a completed appointment whose slot belongs to that clinic.
@@ -17,7 +31,7 @@
 - Dentist effective location is ownership-aware: dentists assigned to a clinic inherit the clinic location, and admin assignment clears dentist-specific location values. Dentists with no clinic use their custom dentist location.
 - Active admin clinic management is `/admin/clinics` through `DevClinicsPage`; inline create/edit supports clinic location fields and shows available location/rating context.
 - Active admin user management is `/admin/users` through `DevUsersPage`; dentist create/edit supports clinic assignment, license, specialization, bio, active state, and inherited-versus-custom location behavior.
-- Patient appointment cards expose rating actions on completed appointments and use the Phase 1 upsert endpoints. Current known issue: clinic aggregate display updates as expected, but doctor rating saves can still fail to update/display the doctor aggregate card correctly in the patient appointments UI.
+- Patient appointment cards expose rating actions on completed appointments and use the Phase 1 upsert endpoints. Doctor and clinic aggregate displays refresh through the public aggregate payloads after rating updates.
 - Required existing migrations for this current ratings/location plus medication occurrence state are listed under Deployment Status below.
 
 ### Patient Treatment Planning calendar occurrence controls
@@ -379,7 +393,7 @@ Current Phase B:
 - Streaming RAG is feature-flagged (`STREAM_RAG`); on by default in `.env` but disable-able for rollback.
 - Agent persistence enhancements not evidenced in live service code. **Needs Verification** if external infra adds this.
 - FE does not yet render the new treatment-plan roadmap fields (`session_plan`, `clinical_reasoning`, etc.) — the existing `ai_report` + `daily_schedule` rendering still works thanks to backward compatibility.
-- Ratings/location next steps remain intentionally outside the completed phases: optional patient-private saved-rating GET support (Phase 2.5), LangGraph proximity scheduling (Phase 3), patient location permission/input, nearest doctor/clinic search, and distance/rating/specialty ranking.
+- Ratings/location next steps remain intentionally outside the completed phases: optional patient-private saved-rating GET support (Phase 2.5), saved patient location preferences, map rendering, and richer date-specific proximity/availability scoring.
 
 ## Production Readiness Summary
 - Core implementation exists for auth, booking, chat, xray analysis, reports, treatment-plan suggestion, and scheduling.

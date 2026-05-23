@@ -216,12 +216,21 @@ const customerCareChatViaPython = async ({ message, history = [], pageContext = 
   return response.json();
 };
 
-const schedulingChatViaPython = async ({ message, patientPhone = null, patientName = null, bookingGrantToken = null }) => {
+const schedulingChatViaPython = async ({
+  message,
+  patientPhone = null,
+  patientName = null,
+  bookingGrantToken = null,
+  patientLocation = null,
+  locationPermissionState = "unknown",
+}) => {
   const payload = {
     message,
     patient_phone: patientPhone,
     patient_name: patientName,
     booking_grant_token: bookingGrantToken,
+    patient_location: patientLocation,
+    location_permission_state: locationPermissionState,
   };
   const response = await fetchWithRetry(buildUrl("/ai/scheduling-agent/api/agent/chat"), {
     method: "POST",

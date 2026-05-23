@@ -5,8 +5,9 @@ frontend build, Treatment Plan OTP, patient AI saved-chat management, dentist
 patient-search no-clinic handling, Review Queue referral modal, dentist logo
 navigation, Recent Activity view-toggle, Doctor Control explicit slot
 generation, Patient X-ray Recommendations Phase 2, Patient Treatment Planning
-weekly calendar occurrence controls, Doctor Patients merged search, and patient
-chatbot semantic router/conversational-memory plus Doctor AI medication/red-flag safety polish are tracked in
+weekly calendar occurrence controls, Doctor Patients merged search, Scheduling
+Assistant proximity search, and patient chatbot semantic
+router/conversational-memory plus Doctor AI medication/red-flag safety polish are tracked in
 [[docs/bugs/resolved_issues.md]].
 
 ## Main OdontoX Frontend
@@ -39,7 +40,6 @@ chatbot semantic router/conversational-memory plus Doctor AI medication/red-flag
 | follow-up | Date-only medication occurrence handling must remain strict | The current calendar avoids timezone off-by-one bugs by treating occurrence dates as `YYYY-MM-DD` date-only values. Future patches that convert through local `Date` or UTC serialization can reintroduce day shifts. | Add regression tests when changing date helpers or API date formats |
 | follow-up | Doctor rating aggregate display in patient appointments UI | Doctor rating upsert is implemented and saves through the patient endpoint, but the doctor aggregate card may not update/display correctly after save or refresh in patient appointments. Clinic rating aggregate display works. | Trace the patient appointments doctor aggregate read/update path before expanding ratings UI further |
 | optional | Patient-private saved rating reads are not implemented | Phase 2 rating writes are safe because doctor/clinic endpoints upsert by patient and target. The patient UI can show `Rate/Edit`, but it does not have a dedicated GET response to preload private prior comment/star values after refresh. | Add a Phase 2.5 saved-ratings GET endpoint only if product wants persistent edit prefill |
-| planned | LangGraph proximity scheduling is not started | Ratings and locations are stored/read, but the scheduling assistant does not yet request patient location or rank nearest doctors/clinics by distance, rating, specialty, and availability. | Phase 3: add patient location permission/input, nearest doctor/clinic tools, and distance/rating/specialty ranking without invented distances |
 
 ## Repository-Reported Advisory Items
 Additional historical reports exist in:

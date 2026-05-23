@@ -332,7 +332,7 @@ const chatStreamHandler = asyncHandler(async (req, res) => {
 // Sends patient message to the scheduling agent.
 // Generates an HMAC booking-grant token (P4c) so the agent can book on behalf of this patient.
 const schedulingChatHandler = asyncHandler(async (req, res) => {
-  const { message } = req.body || {};
+  const { message, patient_location, location_permission_state } = req.body || {};
 
   if (!message || !message.trim()) {
     throw new ApiError(400, "message is required");
@@ -343,12 +343,28 @@ const schedulingChatHandler = asyncHandler(async (req, res) => {
   });
 
   const bookingGrantToken = createBookingGrantToken({ patientUserId: req.user.id });
+  let patientLocation = null;
+  if (patient_location) {
+    const latitude = Number(patient_location.latitude);
+    const longitude = Number(patient_location.longitude);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+      throw new ApiError(400, "latitude must be between -90 and 90");
+    }
+    if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      throw new ApiError(400, "longitude must be between -180 and 180");
+    }
+    patientLocation = { latitude, longitude };
+  }
 
   const reply = await getSchedulingReply({
     message: message.trim(),
     patientPhone: user?.phone || null,
     patientName: user?.full_name || null,
     bookingGrantToken,
+    patientLocation,
+    locationPermissionState: ["granted", "denied", "manual", "unknown"].includes(location_permission_state)
+      ? location_permission_state
+      : "unknown",
   });
 
   res.status(200).json({
