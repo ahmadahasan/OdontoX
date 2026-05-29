@@ -8,13 +8,6 @@ import aiXrayPreviewImage from "./landing-media/ai-xray-preview.jpeg";
 import dentalProfessionalsPreviewImage from "./landing-media/dental-professionals-preview.png";
 import untitledDesign6Video from "./landing-media/Untitled design (6).mp4";
 
-const makeSvgDataUrl = (label: string, from: string, to: string) =>
-  `data:image/svg+xml;utf8,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${from}"/><stop offset="100%" stop-color="${to}"/></linearGradient></defs><rect width="1200" height="800" fill="url(#g)"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="rgba(255,255,255,0.82)" font-family="Inter, Arial, sans-serif" font-size="46">${label}</text></svg>`
-  )}`;
-
-const imgCustomerCare = makeSvgDataUrl("Customer Care", "#7f8ea3", "#4a5568");
-
 type LandingSectionId = "model" | "features";
 
 const LANDING_SCROLL_OFFSETS: Record<LandingSectionId, number> = {
@@ -116,23 +109,6 @@ function Hero() {
         />
       </div>
     </section>
-  );
-}
-
-function CustomerCare() {
-  return (
-    <div className="fixed right-[40px] bottom-[40px] rounded-[41px] size-[77px] z-50" data-name="Customer Care">
-      <img alt="" className="absolute inset-0 max-w-none object-cover pointer-events-none rounded-[41px] size-full" src={imgCustomerCare} />
-      <div className="absolute bg-[rgba(255,255,255,0.3)] border border-solid border-white inset-0 rounded-[41px]" data-name="Icon Background" />
-      <div className="absolute inset-[16.88%_10.39%_16.88%_11.69%]" data-name="Vector">
-        <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 60 51">
-          <g id="Vector">
-            <path d={svgPaths.p34c3b580} fill="white" />
-            <path d={svgPaths.p17bce000} fill="var(--fill-0, white)" />
-          </g>
-        </svg>
-      </div>
-    </div>
   );
 }
 
@@ -691,12 +667,12 @@ export default function Desktop() {
               <a href="#features" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
                 Features
               </a>
-              <a href="#analysis" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
                 AI Analysis
-              </a>
-              <a href="#pricing" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              </span>
+              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
                 Pricing
-              </a>
+              </span>
             </div>
             
             {/* Company Links */}
@@ -717,9 +693,9 @@ export default function Desktop() {
               >
                 Contact
               </button>
-              <a href="#careers" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
                 Careers
-              </a>
+              </span>
             </div>
             
             {/* Legal Links */}
@@ -727,15 +703,15 @@ export default function Desktop() {
               <div className="font-['Inter'] font-semibold text-[14px] text-white mb-[4px]">
                 Legal
               </div>
-              <a href="#privacy" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
                 Privacy Policy
-              </a>
-              <a href="#terms" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              </span>
+              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
                 Terms of Service
-              </a>
-              <a href="#disclaimer" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              </span>
+              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
                 Medical Disclaimer
-              </a>
+              </span>
             </div>
             
             {/* Support Links */}
@@ -753,12 +729,12 @@ export default function Desktop() {
               >
                 Help Center
               </button>
-              <a href="#faq" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              <Link to="/faq" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
                 FAQ
-              </a>
-              <a href="#documentation" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              </Link>
+              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
                 Documentation
-              </a>
+              </span>
             </div>
           </div>
         </div>

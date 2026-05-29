@@ -62,6 +62,9 @@ export function CompleteProfilePage() {
           clinicLabel={profile?.phone ? "Clinic connected" : "No clinic"}
           onCreateChat={() => navigate("/chat")}
           onLogout={handleLogout}
+          hiddenNavItems={["messages", "appointments"]}
+          disabledNavItems={["treatment-plan"]}
+          disableNewChat
         />
 
         <main className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-white/45 bg-[#454545]">

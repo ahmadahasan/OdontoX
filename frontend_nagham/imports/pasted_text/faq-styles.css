@@ -1,0 +1,566 @@
+/* Group 41 */
+
+position: absolute;
+width: 1071.2px;
+height: 373.6px;
+left: 134px;
+top: 3594px;
+
+
+
+/* Heading 1 */
+
+position: absolute;
+width: 564px;
+height: 117px;
+left: 134px;
+top: 3594px;
+
+
+
+/* Questions subheading */
+
+position: absolute;
+width: 365px;
+height: 60px;
+left: 0px;
+top: -3.4px;
+
+font-family: 'Inter';
+font-style: normal;
+font-weight: 700;
+font-size: 48px;
+line-height: 60px;
+/* identical to box height, or 125% */
+
+color: #FFFFFF;
+
+
+
+/* Questions heading */
+
+position: absolute;
+width: 208px;
+height: 60px;
+left: 0px;
+top: 56.6px;
+
+font-family: 'Inter';
+font-style: normal;
+font-weight: 700;
+font-size: 36px;
+line-height: 60px;
+/* identical to box height, or 167% */
+
+color: #FFFFFF;
+
+
+
+/* Paragraph */
+
+position: absolute;
+width: 468px;
+height: 87.75px;
+left: 166px;
+top: 3726px;
+
+
+
+/* Yet bed any for assistance indulgence unpleasing.  */
+
+position: absolute;
+width: 454px;
+height: 117px;
+left: 0px;
+top: -0.6px;
+
+font-family: 'Inter';
+font-style: normal;
+font-weight: 400;
+font-size: 20px;
+line-height: 29px;
+/* or 146% */
+
+color: #D1D5DC;
+
+
+
+/* Button */
+
+position: absolute;
+width: 103.84px;
+height: 24px;
+left: 168px;
+top: 3849px;
+
+
+
+/* More FAQs text */
+
+position: absolute;
+width: 83px;
+height: 24px;
+left: -1px;
+top: -2.2px;
+
+font-family: 'Inter';
+font-style: normal;
+font-weight: 500;
+font-size: 16px;
+line-height: 24px;
+/* identical to box height, or 150% */
+text-align: center;
+
+color: #7C86FF;
+
+
+
+/* Icon */
+
+position: absolute;
+width: 16px;
+height: 16px;
+left: 87.84px;
+top: 4px;
+
+
+
+/* Vector */
+
+position: absolute;
+left: 20.83%;
+right: 20.84%;
+top: 50%;
+bottom: 50%;
+
+border: 1.33333px solid #7C86FF;
+
+
+/* Vector */
+
+position: absolute;
+left: 50%;
+right: 20.83%;
+top: 20.83%;
+bottom: 20.83%;
+
+border: 1.33333px solid #7C86FF;
+
+
+/* Container */
+
+box-sizing: border-box;
+
+/* Auto layout */
+display: flex;
+flex-direction: column;
+align-items: flex-start;
+padding: 0px 0px 0.8px;
+gap: 0px;
+
+position: absolute;
+width: 469.2px;
+height: 174.8px;
+left: 736px;
+top: 3600px;
+
+border-bottom: 0.8px solid #364153;
+
+
+/* Button */
+
+/* Auto layout */
+display: flex;
+flex-direction: row;
+justify-content: space-between;
+align-items: flex-start;
+padding: 24px 0px 0px;
+gap: 321.79px;
+
+width: 469.2px;
+height: 72px;
+
+
+/* Inside auto layout */
+flex: none;
+order: 0;
+align-self: stretch;
+flex-grow: 0;
+
+
+/* Text */
+
+width: 127.41px;
+height: 24px;
+
+
+/* Inside auto layout */
+flex: none;
+order: 0;
+flex-grow: 0;
+
+
+/* FAQ question */
+
+position: absolute;
+width: 147px;
+height: 24px;
+left: 0px;
+top: -2.2px;
+
+font-family: 'Inter';
+font-style: normal;
+font-weight: 500;
+font-size: 20px;
+line-height: 24px;
+/* identical to box height, or 120% */
+
+color: #FFFFFF;
+
+
+
+/* Icon */
+
+width: 20px;
+height: 20px;
+
+
+/* Inside auto layout */
+flex: none;
+order: 1;
+flex-grow: 0;
+
+
+/* Vector */
+
+position: absolute;
+left: 20.83%;
+right: 20.83%;
+top: 50%;
+bottom: 50%;
+
+border: 1.66667px solid #FFFFFF;
+
+
+/* Container */
+
+width: 469.2px;
+height: 102px;
+
+
+/* Inside auto layout */
+flex: none;
+order: 1;
+align-self: stretch;
+flex-grow: 0;
+
+
+/* Yet bed any for assistance indulgence unpleasing.  */
+
+position: absolute;
+width: 469px;
+height: 78px;
+left: 0px;
+top: -2.4px;
+
+font-family: 'Inter';
+font-style: normal;
+font-weight: 400;
+font-size: 16px;
+line-height: 26px;
+/* or 162% */
+
+color: #D1D5DC;
+
+
+
+/* Button */
+
+box-sizing: border-box;
+
+/* Auto layout */
+display: flex;
+flex-direction: row;
+justify-content: space-between;
+align-items: flex-start;
+padding: 24px 0px 0px;
+gap: 224.08px;
+
+position: absolute;
+width: 469.2px;
+height: 48.8px;
+left: 736px;
+top: 3774.8px;
+
+border-bottom: 0.8px solid #000000;
+
+
+/* Text */
+
+width: 225.12px;
+height: 24px;
+
+
+/* Inside auto layout */
+flex: none;
+order: 0;
+flex-grow: 0;
+
+
+/* FAQ question */
+
+position: absolute;
+width: 275px;
+height: 24px;
+left: 0px;
+top: -2.2px;
+
+font-family: 'Inter';
+font-style: normal;
+font-weight: 500;
+font-size: 20px;
+line-height: 24px;
+/* identical to box height, or 120% */
+
+color: #FFFFFF;
+
+
+
+/* Icon */
+
+width: 20px;
+height: 20px;
+
+
+/* Inside auto layout */
+flex: none;
+order: 1;
+flex-grow: 0;
+
+
+/* Vector */
+
+position: absolute;
+left: 20.83%;
+right: 20.83%;
+top: 50%;
+bottom: 50%;
+
+border: 1.66667px solid #FFFFFF;
+
+
+/* Vector */
+
+position: absolute;
+left: 50%;
+right: 50%;
+top: 20.83%;
+bottom: 20.83%;
+
+border: 1.66667px solid #FFFFFF;
+
+
+/* Button */
+
+box-sizing: border-box;
+
+/* Auto layout */
+display: flex;
+flex-direction: row;
+justify-content: space-between;
+align-items: flex-start;
+padding: 24px 0px 0px;
+gap: 265.65px;
+
+position: absolute;
+width: 469.2px;
+height: 72px;
+left: 736px;
+top: 3823.6px;
+
+border-bottom: 0.8px solid #000000;
+
+
+/* Text */
+
+width: 183.55px;
+height: 24px;
+
+
+/* Inside auto layout */
+flex: none;
+order: 0;
+flex-grow: 0;
+
+
+/* FAQ question */
+
+position: absolute;
+width: 220px;
+height: 24px;
+left: 0px;
+top: -2.2px;
+
+font-family: 'Inter';
+font-style: normal;
+font-weight: 500;
+font-size: 20px;
+line-height: 24px;
+/* identical to box height, or 120% */
+
+color: #FFFFFF;
+
+
+
+/* Icon */
+
+width: 20px;
+height: 20px;
+
+
+/* Inside auto layout */
+flex: none;
+order: 1;
+flex-grow: 0;
+
+
+/* Vector */
+
+position: absolute;
+left: 20.83%;
+right: 20.83%;
+top: 50%;
+bottom: 50%;
+
+border: 1.66667px solid #FFFFFF;
+
+
+/* Vector */
+
+position: absolute;
+left: 50%;
+right: 50%;
+top: 20.83%;
+bottom: 20.83%;
+
+border: 1.66667px solid #FFFFFF;
+
+
+/* Button */
+
+box-sizing: border-box;
+
+/* Auto layout */
+display: flex;
+flex-direction: row;
+justify-content: space-between;
+align-items: flex-start;
+padding: 24px 0px 0px;
+gap: 126.34px;
+
+position: absolute;
+width: 469.2px;
+height: 72px;
+left: 736px;
+top: 3895.6px;
+
+border-bottom: 0.8px solid #000000;
+
+
+/* Text */
+
+width: 322.86px;
+height: 24px;
+
+
+/* Inside auto layout */
+flex: none;
+order: 0;
+flex-grow: 0;
+
+
+/* FAQ question */
+
+position: absolute;
+width: 401px;
+height: 24px;
+left: 0px;
+top: -2.2px;
+
+font-family: 'Inter';
+font-style: normal;
+font-weight: 500;
+font-size: 20px;
+line-height: 24px;
+/* identical to box height, or 120% */
+
+color: #FFFFFF;
+
+
+
+/* Icon */
+
+width: 20px;
+height: 20px;
+
+
+/* Inside auto layout */
+flex: none;
+order: 1;
+flex-grow: 0;
+
+
+/* Vector */
+
+position: absolute;
+left: 20.83%;
+right: 20.83%;
+top: 50%;
+bottom: 50%;
+
+border: 1.66667px solid #FFFFFF;
+
+
+/* Vector */
+
+position: absolute;
+left: 50%;
+right: 50%;
+top: 20.83%;
+bottom: 20.83%;
+
+border: 1.66667px solid #FFFFFF;
+
+
+/* Line 65 */
+
+position: absolute;
+width: 199.02px;
+height: 0px;
+left: 146.01px;
+top: 3692px;
+
+border: 1px solid rgba(255, 255, 255, 0.38);
+transform: rotate(-90deg);
+
+
+/* Ellipse 14 */
+
+position: absolute;
+width: 12px;
+height: 12px;
+left: 140px;
+top: 3734.01px;
+
+background: #D9D9D9;
+
+
+/* Ellipse 15 */
+
+position: absolute;
+width: 12px;
+height: 12px;
+left: 140px;
+top: 3854.01px;
+
+background: #7C86FF;

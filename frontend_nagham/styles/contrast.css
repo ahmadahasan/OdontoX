@@ -1,0 +1,401 @@
+html,
+body,
+#root {
+  min-height: 100%;
+  background-color: #000000 !important;
+  color: var(--app-text);
+}
+
+body[data-app-background="glass"] {
+  background-color: var(--app-bg) !important;
+  background-image:
+    linear-gradient(rgba(3, 8, 24, 0.26), rgba(3, 8, 24, 0.26)),
+    url("/backgrounds/blue-glow.jpg") !important;
+  background-position: center center !important;
+  background-size: cover !important;
+  background-repeat: no-repeat !important;
+  background-attachment: fixed !important;
+}
+
+body[data-app-background="glass"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 42% 46%, rgba(255, 255, 255, 0.08), transparent 34%),
+    linear-gradient(90deg, rgba(8, 15, 30, 0.34), rgba(20, 31, 52, 0.44));
+  backdrop-filter: blur(16px) saturate(0.95);
+}
+
+body[data-app-background="glass"] #root {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+}
+
+body[data-app-background="glass"] #root > [class*="min-h-screen"] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+:root,
+.dark {
+  --app-bg: #000000;
+  --app-panel: rgba(255, 255, 255, 0.2);
+  --app-panel-strong: rgba(255, 255, 255, 0.28);
+  --app-panel-soft: rgba(255, 255, 255, 0.1);
+  --app-panel-faint: rgba(255, 255, 255, 0.05);
+  --app-control: rgba(255, 255, 255, 0.1);
+  --app-control-hover: rgba(255, 255, 255, 0.12);
+  --app-border: rgba(255, 255, 255, 0.38);
+  --app-border-soft: rgba(255, 255, 255, 0.18);
+  --app-text: #ffffff;
+  --app-muted: rgba(255, 255, 255, 0.72);
+  --app-faint: rgba(255, 255, 255, 0.52);
+  --app-shadow: 0 24px 80px rgba(0, 0, 0, 0.18);
+
+  --background: var(--app-bg);
+  --foreground: var(--app-text);
+  --card: var(--app-panel);
+  --card-foreground: var(--app-text);
+  --popover: rgba(255, 255, 255, 0.18);
+  --popover-foreground: var(--app-text);
+  --primary: rgba(255, 255, 255, 0.88);
+  --primary-foreground: #050505;
+  --secondary: var(--app-panel-soft);
+  --secondary-foreground: var(--app-text);
+  --muted: var(--app-panel-soft);
+  --muted-foreground: var(--app-muted);
+  --accent: var(--app-panel-soft);
+  --accent-foreground: var(--app-text);
+  --border: var(--app-border-soft);
+  --input: var(--app-control);
+  --input-background: var(--app-control);
+  --ring: rgba(255, 255, 255, 0.55);
+  --sidebar: var(--app-panel);
+  --sidebar-foreground: var(--app-text);
+  --sidebar-primary: rgba(255, 255, 255, 0.88);
+  --sidebar-primary-foreground: #050505;
+  --sidebar-accent: var(--app-panel-soft);
+  --sidebar-accent-foreground: var(--app-text);
+  --sidebar-border: var(--app-border-soft);
+  --sidebar-ring: rgba(255, 255, 255, 0.55);
+}
+
+body {
+  overflow-x: hidden;
+}
+
+body,
+main,
+section,
+aside,
+header,
+nav,
+footer {
+  color: var(--app-text);
+}
+
+/* System-wide glass theme. Change --app-bg and every transparent surface inherits
+   the new mood while keeping the white foreground language. */
+[class*="bg-\\[rgba\\(217\\,217\\,217"],
+[class*="bg-\\[rgba\\(255\\,255\\,255"],
+[class*="bg-white\\/"],
+[class*="bg-black\\/"],
+[class*="bg-card"],
+[class*="bg-muted"],
+[class*="bg-secondary"],
+[class*="bg-accent"],
+[class*="bg-popover"],
+[class*="bg-sidebar"],
+[class*="bg-gray-"],
+[class*="bg-slate-"],
+[class*="bg-zinc-"],
+[class*="bg-neutral-"],
+[class*="bg-stone-"] {
+  background-color: var(--app-panel) !important;
+}
+
+[class*="bg-\\[rgba\\(217\\,217\\,217\\,0\\.25\\)\\]"],
+[class*="bg-\\[rgba\\(217\\,217\\,217\\,0\\.3\\)\\]"],
+[class*="bg-\\[rgba\\(217\\,217\\,217\\,0\\.32\\)\\]"],
+[class*="bg-\\[rgba\\(217\\,217\\,217\\,0\\.35\\)\\]"] {
+  background-color: var(--app-panel) !important;
+}
+
+[class*="hover\\:bg-\\[rgba\\(217\\,217\\,217\\,0\\.35\\)\\]"]:hover,
+[class*="hover\\:bg-white\\/10"]:hover,
+[class*="hover\\:bg-white\\/20"]:hover,
+[class*="hover\\:bg-white\\/30"]:hover,
+[class*="hover\\:bg-gray-"]:hover,
+[class*="hover\\:bg-slate-"]:hover,
+[class*="hover\\:bg-zinc-"]:hover,
+[class*="hover\\:bg-neutral-"]:hover {
+  background-color: var(--app-control-hover) !important;
+}
+
+[class*="border"],
+[class*="divide"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--app-border-soft) !important;
+}
+
+[class*="border-white"],
+[class*="border-gray-"],
+[class*="border-slate-"],
+[class*="border-zinc-"],
+[class*="border-neutral-"],
+[class*="border-input"],
+[class*="border-border"] {
+  border-color: var(--app-border) !important;
+}
+
+[class*="text-white\\/50"] {
+  color: var(--app-muted) !important;
+}
+
+[class*="text-white\\/55"],
+[class*="text-white\\/60"],
+[class*="text-white\\/65"],
+[class*="text-white\\/70"] {
+  color: var(--app-muted) !important;
+}
+
+[class*="text-white\\/75"],
+[class*="text-white\\/80"],
+[class*="text-white\\/85"] {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+
+[class*="text-black"],
+[class*="text-gray-"],
+[class*="text-slate-"],
+[class*="text-zinc-"],
+[class*="text-neutral-"],
+[class*="text-stone-"],
+[class*="text-blue-"],
+[class*="text-indigo-"],
+[class*="text-purple-"],
+[class*="text-violet-"],
+[class*="text-green-"],
+[class*="text-emerald-"],
+[class*="text-red-"],
+[class*="text-rose-"],
+[class*="text-orange-"],
+[class*="text-yellow-"],
+[class*="text-foreground"],
+[class*="text-card-foreground"],
+[class*="text-popover-foreground"],
+[class*="text-secondary-foreground"],
+[class*="text-accent-foreground"],
+[class*="text-sidebar"] {
+  color: var(--app-text) !important;
+}
+
+[class*="text-muted-foreground"],
+[class*="placeholder:text-muted-foreground"]::placeholder {
+  color: var(--app-muted) !important;
+}
+
+[class*="shadow"] {
+  box-shadow: var(--app-shadow) !important;
+}
+
+input,
+textarea,
+select,
+button,
+[role="button"] {
+  color: var(--app-text) !important;
+}
+
+input,
+textarea,
+select {
+  background-color: transparent !important;
+  color: var(--app-text) !important;
+  caret-color: var(--app-text);
+  box-shadow: none !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--app-faint) !important;
+}
+
+option {
+  background-color: #171717;
+  color: var(--app-text);
+}
+
+body[data-app-mode="patient"] {
+  --app-bg: #000000;
+  --app-panel: rgba(255, 255, 255, 0.1);
+  --app-panel-strong: rgba(255, 255, 255, 0.18);
+  --app-panel-soft: rgba(255, 255, 255, 0.06);
+  --app-panel-faint: rgba(255, 255, 255, 0.03);
+  --app-control: rgba(255, 255, 255, 0.06);
+  --app-control-hover: rgba(255, 255, 255, 0.1);
+  --app-border: rgba(255, 255, 255, 0.3);
+  --app-border-soft: rgba(255, 255, 255, 0.16);
+  --app-text: #ffffff;
+  --app-muted: rgba(255, 255, 255, 0.72);
+  --app-faint: rgba(255, 255, 255, 0.52);
+}
+
+body[data-app-mode="patient"],
+body[data-app-mode="patient"] #root {
+  background-color: #000000 !important;
+  color: var(--app-text) !important;
+  color-scheme: dark;
+}
+
+body[data-app-mode="patient"][data-app-background="glass"]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 42% 46%, rgba(255, 255, 255, 0.08), transparent 34%),
+    linear-gradient(90deg, rgba(8, 15, 30, 0.34), rgba(20, 31, 52, 0.44));
+  backdrop-filter: blur(16px) saturate(0.95);
+}
+
+body[data-app-mode="patient"] #root {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+}
+
+body[data-app-mode="patient"] #root > [class*="min-h-screen"] {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+body[data-app-mode="patient"] *,
+body[data-app-mode="patient"] #root main,
+body[data-app-mode="patient"] #root section,
+body[data-app-mode="patient"] #root aside,
+body[data-app-mode="patient"] #root header,
+body[data-app-mode="patient"] #root nav,
+body[data-app-mode="patient"] #root footer,
+body[data-app-mode="patient"] #root article,
+body[data-app-mode="patient"] #root p,
+body[data-app-mode="patient"] #root span,
+body[data-app-mode="patient"] #root label,
+body[data-app-mode="patient"] #root td,
+body[data-app-mode="patient"] #root th,
+body[data-app-mode="patient"] #root h1,
+body[data-app-mode="patient"] #root h2,
+body[data-app-mode="patient"] #root h3,
+body[data-app-mode="patient"] #root h4,
+body[data-app-mode="patient"] #root h5,
+body[data-app-mode="patient"] #root h6,
+body[data-app-mode="patient"] #root a,
+body[data-app-mode="patient"] #root button,
+body[data-app-mode="patient"] #root [style*="color"] {
+  color: var(--app-text) !important;
+}
+
+body[data-app-mode="patient"] #root input,
+body[data-app-mode="patient"] #root textarea,
+body[data-app-mode="patient"] #root select {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  color: var(--app-text) !important;
+  border-color: var(--app-border-soft) !important;
+  caret-color: var(--app-text);
+  box-shadow: none !important;
+}
+
+body[data-app-mode="patient"] #root input:not([type="checkbox"]):not([type="radio"]),
+body[data-app-mode="patient"] #root select {
+  border: 1px solid var(--app-border-soft) !important;
+}
+
+body[data-app-mode="patient"] #root textarea {
+  border: 0 !important;
+}
+
+body[data-app-mode="patient"] #root textarea[class*="border"] {
+  border: 1px solid var(--app-border-soft) !important;
+}
+
+body[data-app-mode="patient"] #root .logout-confirm-accept {
+  background-color: #ffffff !important;
+  color: #111111 !important;
+}
+
+body[data-app-mode="patient"] #root input::placeholder,
+body[data-app-mode="patient"] #root textarea::placeholder {
+  color: var(--app-faint) !important;
+}
+
+body[data-app-mode="patient"] #root .bg-white,
+body[data-app-mode="patient"] #root button.bg-white,
+body[data-app-mode="patient"] #root a.bg-white {
+  background-color: var(--app-panel) !important;
+  color: var(--app-text) !important;
+}
+
+body[data-app-mode="patient"] #root [class*="text-black"],
+body[data-app-mode="patient"] #root [class*="text-gray-"],
+body[data-app-mode="patient"] #root [class*="text-slate-"],
+body[data-app-mode="patient"] #root [class*="text-zinc-"],
+body[data-app-mode="patient"] #root [class*="text-neutral-"],
+body[data-app-mode="patient"] #root [class*="text-stone-"],
+body[data-app-mode="patient"] #root [class*="text-blue-"],
+body[data-app-mode="patient"] #root [class*="text-indigo-"],
+body[data-app-mode="patient"] #root [class*="text-purple-"],
+body[data-app-mode="patient"] #root [class*="text-violet-"],
+body[data-app-mode="patient"] #root [class*="text-green-"],
+body[data-app-mode="patient"] #root [class*="text-emerald-"],
+body[data-app-mode="patient"] #root [class*="text-red-"],
+body[data-app-mode="patient"] #root [class*="text-rose-"],
+body[data-app-mode="patient"] #root [class*="text-orange-"],
+body[data-app-mode="patient"] #root [class*="text-yellow-"],
+body[data-app-mode="patient"] #root [class*="text-foreground"],
+body[data-app-mode="patient"] #root [class*="text-card-foreground"],
+body[data-app-mode="patient"] #root [class*="text-popover-foreground"],
+body[data-app-mode="patient"] #root [class*="text-secondary-foreground"],
+body[data-app-mode="patient"] #root [class*="text-accent-foreground"],
+body[data-app-mode="patient"] #root [class*="text-sidebar"] {
+  color: var(--app-text) !important;
+}
+
+body[data-app-mode="patient"] #root [class*="bg-white\\/"],
+body[data-app-mode="patient"] #root [class*="bg-black\\/"],
+body[data-app-mode="patient"] #root [class*="bg-card"],
+body[data-app-mode="patient"] #root [class*="bg-muted"],
+body[data-app-mode="patient"] #root [class*="bg-secondary"],
+body[data-app-mode="patient"] #root [class*="bg-accent"],
+body[data-app-mode="patient"] #root [class*="bg-popover"],
+body[data-app-mode="patient"] #root [class*="bg-sidebar"],
+body[data-app-mode="patient"] #root [class*="bg-gray-"],
+body[data-app-mode="patient"] #root [class*="bg-slate-"],
+body[data-app-mode="patient"] #root [class*="bg-zinc-"],
+body[data-app-mode="patient"] #root [class*="bg-neutral-"],
+body[data-app-mode="patient"] #root [class*="bg-stone-"] {
+  background-color: var(--app-panel) !important;
+}
+
+body[data-app-mode="patient"] #root [class*="hover\\:bg-white\\/10"]:hover,
+body[data-app-mode="patient"] #root [class*="hover\\:bg-white\\/20"]:hover,
+body[data-app-mode="patient"] #root [class*="hover\\:bg-white\\/30"]:hover,
+body[data-app-mode="patient"] #root [class*="hover\\:bg-gray-"]:hover,
+body[data-app-mode="patient"] #root [class*="hover\\:bg-slate-"]:hover,
+body[data-app-mode="patient"] #root [class*="hover\\:bg-zinc-"]:hover,
+body[data-app-mode="patient"] #root [class*="hover\\:bg-neutral-"]:hover {
+  background-color: var(--app-control-hover) !important;
+}
+
+body[data-app-mode="patient"] #root [class*="border-white"],
+body[data-app-mode="patient"] #root [class*="border-gray-"],
+body[data-app-mode="patient"] #root [class*="border-slate-"],
+body[data-app-mode="patient"] #root [class*="border-zinc-"],
+body[data-app-mode="patient"] #root [class*="border-neutral-"],
+body[data-app-mode="patient"] #root [class*="border-input"],
+body[data-app-mode="patient"] #root [class*="border-border"] {
+  border-color: var(--app-border) !important;
+}

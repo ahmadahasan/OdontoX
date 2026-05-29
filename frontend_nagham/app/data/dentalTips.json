@@ -1,0 +1,27 @@
+[
+  {
+    "minAge": 1,
+    "maxAge": 12,
+    "text": "Brush twice daily with a soft brush and use a pea-sized amount of fluoride toothpaste. A parent should help until brushing is consistent."
+  },
+  {
+    "minAge": 13,
+    "maxAge": 18,
+    "text": "Limit sugary drinks and rinse after snacks. If you wear braces, clean around brackets carefully to reduce plaque buildup."
+  },
+  {
+    "minAge": 19,
+    "maxAge": 39,
+    "text": "Floss once daily and schedule routine cleanings. Early sensitivity, bleeding gums, or bite pain should be checked before it grows into a bigger issue."
+  },
+  {
+    "minAge": 40,
+    "maxAge": 64,
+    "text": "Gum health matters more with age. Watch for bleeding, receding gums, dry mouth, and changes around crowns, fillings, or implants."
+  },
+  {
+    "minAge": 65,
+    "maxAge": 120,
+    "text": "Dry mouth and medication changes can raise cavity risk. Keep dentures or implants clean and report sore spots quickly."
+  }
+]

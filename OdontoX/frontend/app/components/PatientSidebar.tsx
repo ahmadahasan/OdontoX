@@ -17,12 +17,17 @@ type Profile = {
   profile_picture_url?: string | null;
 };
 
+type PatientSidebarNavItem = "home" | "messages" | "appointments" | "treatment-plan";
+
 export function PatientSidebar({
   profile,
   chats = [],
   clinicLabel,
   onCreateChat,
   onLogout,
+  hiddenNavItems = [],
+  disabledNavItems = [],
+  disableNewChat = false,
   children,
 }: {
   profile?: Profile | null;
@@ -30,9 +35,62 @@ export function PatientSidebar({
   clinicLabel?: string;
   onCreateChat?: () => void;
   onLogout: () => void;
+  hiddenNavItems?: PatientSidebarNavItem[];
+  disabledNavItems?: PatientSidebarNavItem[];
+  disableNewChat?: boolean;
   children?: ReactNode;
 }) {
   const navigate = useNavigate();
+  const hiddenNavItemsSet = new Set(hiddenNavItems);
+  const disabledNavItemsSet = new Set(disabledNavItems);
+
+  function renderNavItem({
+    id,
+    to,
+    icon,
+    label,
+  }: {
+    id: PatientSidebarNavItem;
+    to: string;
+    icon: ReactNode;
+    label: string;
+  }) {
+    if (hiddenNavItemsSet.has(id)) {
+      return null;
+    }
+
+    if (disabledNavItemsSet.has(id)) {
+      return (
+        <button
+          type="button"
+          disabled
+          className="relative flex h-9 w-full cursor-not-allowed items-center gap-2 border-t border-white/12 px-4 text-left text-[13px] text-white/35"
+        >
+          {icon}
+          {label}
+        </button>
+      );
+    }
+
+    return (
+      <NavLink
+        to={to}
+        className={({ isActive }) =>
+          `relative flex h-9 items-center gap-2 border-t border-white/12 px-4 text-[13px] transition hover:bg-white/10 hover:text-white ${
+            isActive ? "bg-white/10 text-white" : "text-white/82"
+          }`
+        }
+      >
+        {({ isActive }) => (
+          <>
+            {isActive ? <span className="absolute -left-1 h-7 w-2 rounded-r-md bg-white" /> : null}
+            {icon}
+            {label}
+          </>
+        )}
+      </NavLink>
+    );
+  }
 
   return (
     <aside className="flex max-h-[calc(100vh-12px)] flex-col overflow-hidden rounded-r-[28px] border border-white/30 bg-white/12 backdrop-blur-2xl">
@@ -43,84 +101,49 @@ export function PatientSidebar({
       </div>
 
       <nav className="mt-12 border-b border-white/12">
-        <NavLink
-          to="/home"
-          className={({ isActive }) =>
-            `relative flex h-9 items-center gap-2 border-t border-white/12 px-4 text-[13px] transition hover:bg-white/10 hover:text-white ${
-              isActive ? "bg-white/10 text-white" : "text-white/82"
-            }`
-          }
-        >
-          {({ isActive }) => (
-            <>
-              {isActive ? <span className="absolute -left-1 h-7 w-2 rounded-r-md bg-white" /> : null}
-              <Home size={14} strokeWidth={1.8} />
-              Home page
-            </>
-          )}
-        </NavLink>
+        {renderNavItem({
+          id: "home",
+          to: "/home",
+          icon: <Home size={14} strokeWidth={1.8} />,
+          label: "Home page",
+        })}
 
-        <NavLink
-          to="/messages"
-          className={({ isActive }) =>
-            `relative flex h-9 items-center gap-2 border-t border-white/12 px-4 text-[13px] transition hover:bg-white/10 hover:text-white ${
-              isActive ? "bg-white/10 text-white" : "text-white/82"
-            }`
-          }
-        >
-          {({ isActive }) => (
-            <>
-              {isActive ? <span className="absolute -left-1 h-7 w-2 rounded-r-md bg-white" /> : null}
-              <MessageCircle size={15} strokeWidth={1.8} />
-              Messages
-            </>
-          )}
-        </NavLink>
+        {renderNavItem({
+          id: "messages",
+          to: "/messages",
+          icon: <MessageCircle size={15} strokeWidth={1.8} />,
+          label: "Messages",
+        })}
 
-        <NavLink
-          to="/appointments"
-          className={({ isActive }) =>
-            `relative flex h-9 items-center gap-2 border-t border-white/12 px-4 text-[13px] transition hover:bg-white/10 hover:text-white ${
-              isActive ? "bg-white/10 text-white" : "text-white/82"
-            }`
-          }
-        >
-          {({ isActive }) => (
-            <>
-              {isActive ? <span className="absolute -left-1 h-7 w-2 rounded-r-md bg-white" /> : null}
-              <CalendarCheck2 size={15} strokeWidth={1.8} />
-              View Appointments
-            </>
-          )}
-        </NavLink>
+        {renderNavItem({
+          id: "appointments",
+          to: "/appointments",
+          icon: <CalendarCheck2 size={15} strokeWidth={1.8} />,
+          label: "View Appointments",
+        })}
 
         <div className="px-5 py-2 text-[11px] text-white/78">AI-Assistant</div>
 
         <button
           type="button"
           onClick={onCreateChat}
-          className="flex h-9 w-full items-center gap-2 px-5 text-left text-[13px] font-bold text-white transition hover:bg-white/10"
+          disabled={disableNewChat}
+          className={`flex h-9 w-full items-center gap-2 px-5 text-left text-[13px] font-bold transition ${
+            disableNewChat
+              ? "cursor-not-allowed text-white/35"
+              : "text-white hover:bg-white/10"
+          }`}
         >
           <PlusSquare size={15} strokeWidth={1.8} />
           New chat
         </button>
 
-        <NavLink
-          to="/treatment-plan"
-          className={({ isActive }) =>
-            `relative flex h-9 items-center gap-2 border-t border-white/12 px-4 text-[13px] transition hover:bg-white/10 hover:text-white ${
-              isActive ? "bg-white/10 text-white" : "text-white/82"
-            }`
-          }
-        >
-          {({ isActive }) => (
-            <>
-              {isActive ? <span className="absolute -left-1 h-7 w-2 rounded-r-md bg-white" /> : null}
-              <ClipboardList size={15} strokeWidth={1.8} />
-              Treatment Plan
-            </>
-          )}
-        </NavLink>
+        {renderNavItem({
+          id: "treatment-plan",
+          to: "/treatment-plan",
+          icon: <ClipboardList size={15} strokeWidth={1.8} />,
+          label: "Treatment Plan",
+        })}
       </nav>
 
       <div className="flex min-h-0 flex-1 flex-col">

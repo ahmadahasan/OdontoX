@@ -1,0 +1,278 @@
+@import './fonts.css';
+@import './tailwind.css';
+@import './theme.css';
+@import '../../styles/contrast.css';
+
+html,
+body,
+#root {
+  background: #eef2f7 !important;
+  color: #0f172a !important;
+}
+
+body::before {
+  content: none !important;
+}
+
+#root,
+#root > * {
+  background: transparent !important;
+}
+
+body,
+main,
+section,
+aside,
+header,
+nav,
+footer,
+article,
+div,
+p,
+span,
+label,
+td,
+th,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+button,
+a,
+input,
+textarea,
+select {
+  color: inherit;
+}
+
+.bg-white {
+  background-color: #ffffff !important;
+}
+
+.bg-slate-50 {
+  background-color: #f8fafc !important;
+}
+
+.bg-slate-100 {
+  background-color: #f1f5f9 !important;
+}
+
+.bg-sky-50 {
+  background-color: #f0f9ff !important;
+}
+
+.bg-rose-50 {
+  background-color: #fff1f2 !important;
+}
+
+.bg-emerald-50 {
+  background-color: #ecfdf5 !important;
+}
+
+.bg-emerald-100 {
+  background-color: #d1fae5 !important;
+}
+
+.bg-rose-100 {
+  background-color: #ffe4e6 !important;
+}
+
+.bg-slate-200 {
+  background-color: #e2e8f0 !important;
+}
+
+.bg-\[\#2C5EAD\] {
+  background-color: #2c5ead !important;
+}
+
+.hover\:bg-\[\#245093\]:hover {
+  background-color: #245093 !important;
+}
+
+.hover\:bg-white:hover {
+  background-color: #ffffff !important;
+}
+
+.hover\:bg-slate-50:hover {
+  background-color: #f8fafc !important;
+}
+
+.hover\:bg-slate-100:hover {
+  background-color: #f1f5f9 !important;
+}
+
+.hover\:bg-sky-50:hover {
+  background-color: #f0f9ff !important;
+}
+
+.hover\:bg-rose-50:hover {
+  background-color: #fff1f2 !important;
+}
+
+.hover\:bg-emerald-50:hover {
+  background-color: #ecfdf5 !important;
+}
+
+.text-white {
+  color: #ffffff !important;
+}
+
+.text-slate-900 {
+  color: #0f172a !important;
+}
+
+.text-slate-700 {
+  color: #334155 !important;
+}
+
+.text-slate-600 {
+  color: #475569 !important;
+}
+
+.text-slate-500 {
+  color: #64748b !important;
+}
+
+.text-sky-700 {
+  color: #0369a1 !important;
+}
+
+.text-rose-700 {
+  color: #be123c !important;
+}
+
+.text-emerald-700 {
+  color: #047857 !important;
+}
+
+.border,
+[class*="border-"] {
+  border-color: #e2e8f0 !important;
+}
+
+.border-slate-300 {
+  border-color: #cbd5e1 !important;
+}
+
+.border-sky-200 {
+  border-color: #bae6fd !important;
+}
+
+.border-rose-300 {
+  border-color: #fda4af !important;
+}
+
+.border-emerald-300 {
+  border-color: #6ee7b7 !important;
+}
+
+input,
+textarea,
+select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  caret-color: #0f172a !important;
+  border-color: #000000 !important;
+  box-shadow: none !important;
+}
+
+input,
+textarea,
+select,
+.border {
+  border-color: #000000 !important;
+}
+
+#root input:not([type="checkbox"]):not([type="radio"]),
+#root textarea,
+#root select {
+  border: 1px solid #000000 !important;
+  border-radius: 10px !important;
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  padding: 0.75rem 1rem !important;
+  min-height: 2.75rem;
+}
+
+#root input:not([type="checkbox"]):not([type="radio"]):focus,
+#root textarea:focus,
+#root select:focus {
+  border-color: #000000 !important;
+  outline: 2px solid rgba(0, 0, 0, 0.1) !important;
+  outline-offset: 1px;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+button,
+[role="button"] {
+  color: inherit;
+}
+
+button.bg-\[\#2C5EAD\],
+a.bg-\[\#2C5EAD\],
+.bg-\[\#2C5EAD\].text-white {
+  color: #ffffff !important;
+}
+
+option {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+#root,
+#root main,
+#root aside,
+#root section,
+#root article,
+#root header,
+#root nav,
+#root footer,
+#root div,
+#root p,
+#root span,
+#root label,
+#root td,
+#root th,
+#root h1,
+#root h2,
+#root h3,
+#root h4,
+#root h5,
+#root h6,
+#root code,
+#root input,
+#root textarea,
+#root select,
+#root a:not(.bg-\[\#2C5EAD\]),
+#root button:not(.bg-\[\#2C5EAD\]) {
+  color: #0f172a !important;
+}
+
+#root [class*="text-white"]:not(.bg-\[\#2C5EAD\]),
+#root [class*="text-slate-"],
+#root [class*="text-gray-"],
+#root [class*="text-zinc-"],
+#root [class*="text-neutral-"],
+#root [class*="text-stone-"] {
+  color: #0f172a !important;
+}
+
+#root [class*="text-slate-500"],
+#root [class*="text-slate-600"],
+#root [class*="text-gray-500"],
+#root [class*="text-gray-600"] {
+  color: #475569 !important;
+}
+
+#root .bg-\[\#2C5EAD\],
+#root .bg-\[\#2C5EAD\] *,
+#root button.bg-\[\#2C5EAD\],
+#root a.bg-\[\#2C5EAD\] {
+  color: #ffffff !important;
+}
