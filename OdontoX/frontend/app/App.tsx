@@ -4,6 +4,7 @@ import { Navigate, Routes, Route } from 'react-router';
 import { getStoredToken, getStoredUser } from './lib/auth';
 
 const Desktop = lazy(() => import('../imports/Desktop2'));
+const AboutUsPage = lazy(() => import('./components/AboutUsPage').then((module) => ({ default: module.AboutUsPage })));
 const FAQPage = lazy(() => import('./components/FAQPage').then((module) => ({ default: module.FAQPage })));
 const LoginPage = lazy(() => import('./components/LoginPage').then((module) => ({ default: module.LoginPage })));
 const LoginFormPage = lazy(() => import('./components/LoginFormPage').then((module) => ({ default: module.LoginFormPage })));
@@ -32,6 +33,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Desktop />} />
+      <Route path="/about" element={<AboutUsPage />} />
       <Route path="/faq" element={<FAQPage />} />
       <Route path="/signup" element={<LoginPage />} />
       <Route path="/login" element={<LoginPage />} />

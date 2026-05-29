@@ -21,7 +21,7 @@ import {
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest, toApiUrl } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
-import { XrayViewerModal } from "./XrayViewerModal";
+import { XrayViewerModal, type ViewerDetection } from "./XrayViewerModal";
 import { isProductionDetection } from "../lib/detection-constants";
 import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
 import { OdontoXBrand } from "./OdontoXBrand";
@@ -42,73 +42,55 @@ type Profile = {
   profile_picture_url?: string | null;
 };
 
+type TextContent = { type: "text"; text: string; report_id?: number | null };
+
+type XrayUploadContent = { type: "xray_upload"; xray_id: number; filename: string };
+
+type AnalysisReportContent = {
+  type: "analysis_report";
+  report_id: number;
+  xray_id?: number;
+  ai_run_id?: number;
+  title: string;
+  summary: string;
+  findings: ViewerDetection[];
+  annotated_image_url: string;
+  pdf_export_url: string;
+  disclaimer: string;
+};
+
+type TreatmentPlanContent = Omit<TreatmentPlanData, "status"> & {
+  type: "treatment_plan";
+  status?: string;
+};
+
+type XrayRecommendationsContent = {
+  type: "xray_recommendations";
+  report_id: number;
+  xray_id: number;
+  language: "en" | "ar" | string;
+  sections: Array<{
+    title: string;
+    items: string[];
+  }>;
+  disclaimer: string;
+};
+
+type AnalysisExportContent = {
+  type: "analysis_export";
+  report_id: number;
+  annotated_image_url: string;
+  pdf_export_url: string;
+  note: string;
+};
+
 type MessageContent =
-  | { type: "text"; text: string; report_id?: number | null }
-  | { type: "xray_upload"; xray_id: number; filename: string }
-  | {
-      type: "analysis_report";
-      report_id: number;
-      xray_id?: number;
-      ai_run_id?: number;
-      title: string;
-      summary: string;
-      findings: Array<{
-        condition_name: string;
-        confidence: number;
-        // Bounding box (normalised) — metadata only. It is NOT used to
-        // synthesize any rendered shape. All render paths (viewer, PDF,
-        // annotated SVG) use `points` exclusively and reject anything
-        // without a valid segmentation polygon.
-        x?: number;
-        y?: number;
-        w?: number;
-        h?: number;
-        // Segmentation polygon (normalised [x,y] pairs in image space).
-        points?: Array<[number, number]>;
-        mask_source?: string;
-        detected_at?: string;
-      }>;
-      annotated_image_url: string;
-      pdf_export_url: string;
-      disclaimer: string;
-    }
-  | {
-      type: "analysis_export";
-      report_id: number;
-      annotated_image_url: string;
-      pdf_export_url: string;
-      note: string;
-    }
-  | {
-      type: "treatment_plan";
-      ai_report: {
-        detected_issue: string;
-        procedures: string[];
-        medications: string[];
-      };
-      daily_schedule: Array<{ date: string; tasks: string[] }>;
-      estimated_sessions?: number;
-      treatment_phases?: string[];
-      session_plan?: TreatmentPlanData["session_plan"];
-      estimated_duration?: string;
-      priority_order?: string[];
-      follow_up_requirements?: string[];
-      follow_up_notes?: string[];
-      clinical_reasoning?: string;
-      disclaimer?: string;
-      translations?: TreatmentPlanData["translations"];
-    }
-  | {
-      type: "xray_recommendations";
-      report_id: number;
-      xray_id: number;
-      language: "en" | "ar" | string;
-      sections: Array<{
-        title: string;
-        items: string[];
-      }>;
-      disclaimer: string;
-    }
+  | TextContent
+  | XrayUploadContent
+  | AnalysisReportContent
+  | AnalysisExportContent
+  | TreatmentPlanContent
+  | XrayRecommendationsContent
   | {
       type: string;
       [key: string]: unknown;
@@ -157,6 +139,30 @@ type TreatmentPlanData = {
     ar?: Omit<TreatmentPlanData, "translations">;
   };
 };
+
+function isAnalysisReportContent(content: MessageContent): content is AnalysisReportContent {
+  return content.type === "analysis_report";
+}
+
+function isAnalysisExportContent(content: MessageContent): content is AnalysisExportContent {
+  return content.type === "analysis_export";
+}
+
+function isTreatmentPlanContent(content: MessageContent): content is TreatmentPlanContent {
+  return content.type === "treatment_plan";
+}
+
+function isXrayRecommendationsContent(content: MessageContent): content is XrayRecommendationsContent {
+  return content.type === "xray_recommendations";
+}
+
+function isXrayUploadContent(content: MessageContent): content is XrayUploadContent {
+  return content.type === "xray_upload";
+}
+
+function isTextContent(content: MessageContent): content is TextContent {
+  return content.type === "text";
+}
 
 type ClinicChatOption = {
   clinic_id: number | null;
@@ -626,11 +632,11 @@ function MessageCard({
 }: {
   message: ChatMessage;
   token: string | null;
-  onOpenViewer: (content: Extract<MessageContent, { type: "analysis_report" }>) => void;
+  onOpenViewer: (content: AnalysisReportContent) => void;
   onExportPdf: (reportId: number) => void;
   onGeneratePlan?: (aiRunId: number) => void;
-  onGenerateRecommendations?: (report: Extract<MessageContent, { type: "analysis_report" }>) => void;
-  onRequestDoctorReview?: (content: Extract<MessageContent, { type: "analysis_report" }>) => void;
+  onGenerateRecommendations?: (report: AnalysisReportContent) => void;
+  onRequestDoctorReview?: (content: AnalysisReportContent) => void;
   generatingPlan?: boolean;
   generatingRecommendationsReportId?: number | null;
   pdfExportingReportId?: number | null;
@@ -643,7 +649,7 @@ function MessageCard({
     ? "ml-auto border-white/40 bg-white/15"
     : "mr-auto border-white/20 bg-white/10";
 
-  if (message.content.type === "analysis_report") {
+  if (isAnalysisReportContent(message.content)) {
     // Defensive: use the shared `isProductionDetection` predicate so the
     // chat bubble obeys the EXACT same contract as the viewer and the PDF.
     // Anything without a valid real-segmentation polygon or with
@@ -700,7 +706,7 @@ function MessageCard({
                   disabled={strongFindings.length === 0}
                   onClick={() =>
                     onOpenViewer({
-                      ...(message.content as Extract<MessageContent, { type: "analysis_report" }>),
+                      ...message.content,
                       findings: strongFindings,
                     })
                   }
@@ -738,9 +744,7 @@ function MessageCard({
                     type="button"
                     disabled={isGeneratingRecommendations || hasRecommendations}
                     onClick={() =>
-                      onGenerateRecommendations(
-                        message.content as Extract<MessageContent, { type: "analysis_report" }>,
-                      )
+                      onGenerateRecommendations(message.content)
                     }
                     className="flex items-center gap-1.5 rounded-full border border-violet-300/40 bg-violet-400/10 px-4 py-2 text-sm text-violet-100 transition hover:bg-violet-400/20 disabled:opacity-50"
                   >
@@ -764,9 +768,7 @@ function MessageCard({
                       !canRequestReview
                     }
                     onClick={() =>
-                      onRequestDoctorReview(
-                        message.content as Extract<MessageContent, { type: "analysis_report" }>,
-                      )
+                      onRequestDoctorReview(message.content)
                     }
                     className="flex items-center gap-1.5 rounded-full border border-sky-300/40 bg-sky-400/10 px-4 py-2 text-sm text-sky-200 transition hover:bg-sky-400/20 disabled:opacity-50"
                   >
@@ -818,7 +820,7 @@ function MessageCard({
     );
   }
 
-  if (message.content.type === "analysis_export") {
+  if (isAnalysisExportContent(message.content)) {
     return (
       <div className={`max-w-[420px] rounded-[24px] border p-4 ${bubbleClass}`}>
         <p className="text-sm leading-6 text-white/80">{message.content.note}</p>
@@ -836,7 +838,7 @@ function MessageCard({
     );
   }
 
-  if (message.content.type === "xray_upload") {
+  if (isXrayUploadContent(message.content)) {
     return (
       <div className={`max-w-[320px] rounded-[24px] border p-4 ${bubbleClass}`}>
         <p className="text-xs uppercase tracking-[0.22em] text-white/45">Upload</p>
@@ -845,11 +847,11 @@ function MessageCard({
     );
   }
 
-  if (message.content.type === "treatment_plan") {
+  if (isTreatmentPlanContent(message.content)) {
     return <TreatmentPlanMessageCard content={message.content} bubbleClass={bubbleClass} />;
   }
 
-  if (message.content.type === "xray_recommendations") {
+  if (isXrayRecommendationsContent(message.content)) {
     const isArabic = message.content.language === "ar";
     return (
       <div
@@ -897,7 +899,7 @@ function TreatmentPlanMessageCard({
   content,
   bubbleClass,
 }: {
-  content: Extract<MessageContent, { type: "treatment_plan" }>;
+  content: TreatmentPlanContent;
   bubbleClass: string;
 }) {
   const [language, setLanguage] = useState<"en" | "ar">("en");
@@ -1846,12 +1848,12 @@ export function ChatAssistantPage() {
   const [locationError, setLocationError] = useState("");
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const [viewerReport, setViewerReport] =
-    useState<Extract<MessageContent, { type: "analysis_report" }> | null>(null);
+    useState<AnalysisReportContent | null>(null);
   const [pdfExportingReportId, setPdfExportingReportId] = useState<number | null>(null);
   const [requestingReviewXrayId, setRequestingReviewXrayId] = useState<number | null>(null);
   const [reviewStatusByXrayId, setReviewStatusByXrayId] = useState<Record<number, ReviewRequestStatus>>({});
   const [reviewRequestDialog, setReviewRequestDialog] = useState<{
-    report: Extract<MessageContent, { type: "analysis_report" }>;
+    report: AnalysisReportContent;
     options: ClinicChatOption[];
     selectedDentistId: number | null;
   } | null>(null);
@@ -1866,7 +1868,7 @@ export function ChatAssistantPage() {
       new Set(
         messagesToInspect
           .map((message) =>
-            message.content.type === "analysis_report" && message.content.xray_id
+            isAnalysisReportContent(message.content) && message.content.xray_id
               ? message.content.xray_id
               : null,
           )
@@ -2138,7 +2140,7 @@ export function ChatAssistantPage() {
           analyzeResponse.data.export_message,
         ]);
         if (
-          analyzeResponse.data.report_message.content.type === "analysis_report" &&
+          isAnalysisReportContent(analyzeResponse.data.report_message.content) &&
           analyzeResponse.data.report_message.content.xray_id
         ) {
           setReviewStatusByXrayId((current) => ({
@@ -2365,26 +2367,26 @@ export function ChatAssistantPage() {
     }
   }
 
-  function detectRecommendationLanguage(report: Extract<MessageContent, { type: "analysis_report" }>): "en" | "ar" {
+  function detectRecommendationLanguage(report: AnalysisReportContent): "en" | "ar" {
     const recentUserText = [...messages]
       .reverse()
-      .find((message) => message.sender_type === "user" && message.content.type === "text");
+      .find((message) => message.sender_type === "user" && isTextContent(message.content));
     const sourceText =
-      recentUserText?.content.type === "text"
+      recentUserText && isTextContent(recentUserText.content)
         ? recentUserText.content.text
         : `${report.summary || ""} ${navigator.language || ""}`;
     const arabicChars = (sourceText.match(/[\u0600-\u06FF]/g) || []).length;
     return arabicChars > 0 || navigator.language.toLowerCase().startsWith("ar") ? "ar" : "en";
   }
 
-  async function handleGenerateRecommendations(report: Extract<MessageContent, { type: "analysis_report" }>) {
+  async function handleGenerateRecommendations(report: AnalysisReportContent) {
     if (!token || !activeChatId || generatingRecommendationsReportId !== null) {
       return;
     }
 
     const existing = messages.find(
       (message) =>
-        message.content.type === "xray_recommendations" &&
+        isXrayRecommendationsContent(message.content) &&
         Number(message.content.report_id) === Number(report.report_id),
     );
 
@@ -2417,7 +2419,7 @@ export function ChatAssistantPage() {
         );
         const sameReportRecommendation = current.some(
           (message) =>
-            message.content.type === "xray_recommendations" &&
+            isXrayRecommendationsContent(message.content) &&
             Number(message.content.report_id) === Number(report.report_id),
         );
         return alreadyPresent || sameReportRecommendation ? current : [...current, response.data];
@@ -2433,7 +2435,7 @@ export function ChatAssistantPage() {
     }
   }
 
-  async function handleRequestDoctorReview(report: Extract<MessageContent, { type: "analysis_report" }>) {
+  async function handleRequestDoctorReview(report: AnalysisReportContent) {
     if (!token || !report.xray_id || requestingReviewXrayId !== null) {
       return;
     }
@@ -2987,10 +2989,10 @@ export function ChatAssistantPage() {
                           requestingReviewXrayId={requestingReviewXrayId}
                           reviewStatusByXrayId={reviewStatusByXrayId}
                           hasRecommendations={
-                            message.content.type === "analysis_report" &&
+                            isAnalysisReportContent(message.content) &&
                             messages.some(
                               (candidate) =>
-                                candidate.content.type === "xray_recommendations" &&
+                                isXrayRecommendationsContent(candidate.content) &&
                                 Number(candidate.content.report_id) === Number(message.content.report_id),
                             )
                           }

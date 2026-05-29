@@ -5,8 +5,8 @@ import { PublicSupportWidget } from "../app/components/PublicSupportWidget";
 import svgPaths from "./svg-st3kugr4zk";
 import heroAiDemoVideo from "./landing-media/hero-ai-demo.mp4";
 import aiXrayPreviewImage from "./landing-media/ai-xray-preview.jpeg";
-import modelWorkflowVideo from "./landing-media/model-workflow.mp4";
 import dentalProfessionalsPreviewImage from "./landing-media/dental-professionals-preview.png";
+import untitledDesign6Video from "./landing-media/Untitled design (6).mp4";
 
 const makeSvgDataUrl = (label: string, from: string, to: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
@@ -142,7 +142,7 @@ function MenuItems() {
       <a href="#model" onClick={(event) => handleLandingNavClick(event, "model")} className="leading-[normal] cursor-pointer hover:text-white transition-colors">Our AI Model</a>
       <a href="#features" onClick={(event) => handleLandingNavClick(event, "features")} className="leading-[normal] cursor-pointer hover:text-white transition-colors">Features</a>
       <Link to="/signup" className="leading-[normal] cursor-pointer hover:text-white transition-colors">Get Started</Link>
-      <Link to="/faq" className="leading-[normal] cursor-pointer hover:text-white transition-colors">About Us</Link>
+      <Link to="/about" className="leading-[normal] cursor-pointer hover:text-white transition-colors">About Us</Link>
     </div>
   );
 }
@@ -189,7 +189,7 @@ function Group2() {
       <div className="-translate-x-1/2 absolute h-[340px] left-[calc(50%-347px)] overflow-hidden rounded-[52px] top-[2382px] w-[604px] border border-solid border-white bg-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.45)]" data-name="Process step background">
         <video
           className="h-full w-full object-cover"
-          src={modelWorkflowVideo}
+          src={untitledDesign6Video}
           autoPlay
           muted
           loop
@@ -566,6 +566,9 @@ function Group4() {
 }
 
 export default function Desktop() {
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [supportPrefill, setSupportPrefill] = useState("");
+
   useEffect(() => {
     const scrollFromHash = () => {
       const sectionId = window.location.hash.replace("#", "");
@@ -653,7 +656,11 @@ export default function Desktop() {
         <Group3 />
       </section>
       <Group4 />
-      <PublicSupportWidget />
+      <PublicSupportWidget
+        open={supportOpen}
+        onOpenChange={setSupportOpen}
+        prefillMessage={supportPrefill}
+      />
       <div className="absolute h-[127px] left-[43px] top-[4101px] w-[1353px]" data-name="Vector">
         {/* Footer content */}
         <div className="flex items-start justify-between h-full w-full gap-[64px]">
@@ -697,12 +704,19 @@ export default function Desktop() {
               <div className="font-['Inter'] font-semibold text-[14px] text-white mb-[4px]">
                 Company
               </div>
-              <a href="#about" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              <Link to="/about" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
                 About Us
-              </a>
-              <a href="#contact" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setSupportPrefill("I'd like help from the OdontoX team.");
+                  setSupportOpen(true);
+                }}
+                className="text-left font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors"
+              >
                 Contact
-              </a>
+              </button>
               <a href="#careers" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
                 Careers
               </a>
@@ -729,9 +743,16 @@ export default function Desktop() {
               <div className="font-['Inter'] font-semibold text-[14px] text-white mb-[4px]">
                 Support
               </div>
-              <a href="#help" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              <button
+                type="button"
+                onClick={() => {
+                  setSupportPrefill("");
+                  setSupportOpen(true);
+                }}
+                className="text-left font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors"
+              >
                 Help Center
-              </a>
+              </button>
               <a href="#faq" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
                 FAQ
               </a>
