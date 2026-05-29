@@ -25,13 +25,13 @@ export function LogoutConfirmDialog({
     <>
       {trigger}
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 px-4 text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/6 px-4 text-white backdrop-blur-xl">
           <section
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="logout-confirm-title"
             aria-describedby="logout-confirm-description"
-            className="w-full max-w-[420px] rounded-[18px] border border-white/35 bg-[#464646] p-6 shadow-2xl"
+            className="w-full max-w-[420px] rounded-[24px] border border-white/25 bg-white/10 p-6 shadow-2xl backdrop-blur-2xl"
           >
             <h2 id="logout-confirm-title" className="text-lg font-extrabold">
               Log out?

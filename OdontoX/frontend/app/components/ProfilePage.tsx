@@ -1,20 +1,15 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 import {
-  ClipboardList,
-  Home,
-  LogOut,
-  PlusSquare,
   Upload,
   UserRound,
   X,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { ApiError, apiRequest, toApiUrl } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
 import { validatePhoneValue } from "../lib/countryCodes";
 import { CountryPhoneInput } from "./CountryPhoneInput";
-import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
-import { OdontoXBrand } from "./OdontoXBrand";
+import { PatientSidebar } from "./PatientSidebar";
 
 type Profile = {
   first_name: string;
@@ -31,12 +26,6 @@ type ApiEnvelope<T> = {
   success: boolean;
   data: T;
 };
-
-function LogoMark() {
-  return (
-    <OdontoXBrand to="/home" className="px-4 py-5" logoClassName="size-9" textClassName="text-[22px]" />
-  );
-}
 
 function Field({ label, value }: { label: string; value?: string | null }) {
   return (
@@ -281,59 +270,13 @@ export function ProfilePage() {
   return (
     <div className="min-h-screen bg-[#050505] p-[6px] text-white">
       <div className="grid min-h-[calc(100vh-12px)] grid-cols-[210px_1fr] gap-8">
-        <aside className="flex max-h-[calc(100vh-12px)] flex-col overflow-hidden rounded-r-[28px] border border-white/45 bg-[#464646]">
-          <LogoMark />
-
-          <div className="mx-3 border-t border-white/35 py-3 text-center text-[12px] text-white/78">
-            {profile?.phone ? "Clinic connected" : "No clinic"}
-          </div>
-
-          <div className="mt-10 border-b border-white/12">
-            <Link to="/home" className="flex h-9 items-center gap-2 border-t border-white/12 px-4 text-[13px] text-white/82">
-              <Home size={14} strokeWidth={1.8} />
-              Home page
-            </Link>
-            <div className="px-5 py-2 text-[11px] text-white/78">AI-Assistant</div>
-            <Link to="/chat" className="flex h-9 items-center gap-2 px-5 text-[13px] font-bold text-white">
-              <PlusSquare size={15} strokeWidth={1.8} />
-              New chat
-            </Link>
-            <div className="flex h-9 items-center gap-2 px-5 text-[13px] font-bold text-white/55">
-              <ClipboardList size={15} strokeWidth={1.8} />
-              Treatment Plan
-            </div>
-          </div>
-
-          <div className="flex-1 px-6 py-2 text-[11px] text-white/85">Your chats</div>
-
-          <div className="mx-3 border-t border-white/18 px-2 py-4">
-            <div className="flex items-center gap-2">
-              {profile?.profile_picture_url ? (
-                <img
-                  src={toApiUrl(profile.profile_picture_url)}
-                  alt={profile.full_name || "User"}
-                  className="h-9 w-9 rounded-full object-cover"
-                />
-              ) : (
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#b8afa2] text-sm font-bold text-[#423b33]">
-                  {(profile?.first_name || "U").charAt(0).toUpperCase()}
-                </div>
-              )}
-              <p className="min-w-0 flex-1 truncate text-[12px] font-bold text-white">
-                {profile?.full_name || "User"}
-              </p>
-            </div>
-            <LogoutConfirmDialog onConfirm={handleLogout}>
-              <button
-                type="button"
-                className="mt-5 flex w-full items-center justify-center gap-2 text-[13px] font-extrabold text-white transition hover:text-white/80"
-              >
-                Logout
-                <LogOut size={16} strokeWidth={2.2} />
-              </button>
-            </LogoutConfirmDialog>
-          </div>
-        </aside>
+        <PatientSidebar
+          profile={profile}
+          chats={[]}
+          clinicLabel={profile?.phone ? "Clinic connected" : "No clinic"}
+          onCreateChat={() => navigate("/chat")}
+          onLogout={handleLogout}
+        />
 
         <main className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-white/45 bg-[#454545]">
           <div className="mx-auto w-[92%] border-b border-white/45 px-8 py-9">
