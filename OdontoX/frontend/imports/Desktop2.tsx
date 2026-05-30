@@ -3,9 +3,9 @@ import { Link } from "react-router";
 import { OdontoXBrand } from "../app/components/OdontoXBrand";
 import { PublicSupportWidget } from "../app/components/PublicSupportWidget";
 import svgPaths from "./svg-st3kugr4zk";
-import heroAiDemoVideo from "./landing-media/hero-ai-demo.mp4";
 import aiXrayPreviewImage from "./landing-media/ai-xray-preview.jpeg";
 import dentalProfessionalsPreviewImage from "./landing-media/dental-professionals-preview.png";
+import heroVideo from "./landing-media/Video Project 6.mp4";
 import modelWorkflowVideo from "./landing-media/model-workflow.mp4";
 
 type LandingSectionId = "model" | "features";
@@ -99,7 +99,7 @@ function Hero() {
       <div className="relative mt-[-4px] h-[clamp(380px,38vw,560px)] w-[min(1240px,calc(100vw-32px))] overflow-hidden rounded-[8px] bg-black">
         <video
           className="h-full w-full object-cover"
-          src={heroAiDemoVideo}
+          src={heroVideo}
           autoPlay
           muted
           loop
@@ -161,9 +161,9 @@ function Group2() {
 
   return (
     <div className="absolute contents left-[71px] top-[2349px]">
-      <div className="-translate-x-1/2 absolute h-[340px] left-[calc(50%-347px)] overflow-hidden rounded-[52px] top-[2382px] w-[604px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.03)] shadow-[0_24px_80px_rgba(14,42,68,0.45)] backdrop-blur-[15px]" data-name="Process step background">
+      <div className="-translate-x-1/2 absolute h-[340px] left-[calc(50%-347px)] overflow-hidden rounded-[52px] top-[2382px] w-[604px] border border-[rgba(255,255,255,0.08)] bg-[#0f172a] shadow-[0_24px_80px_rgba(14,42,68,0.45)] backdrop-blur-[15px]" data-name="Process step background">
         <video
-          className="h-full w-full object-cover brightness-[0.82] saturate-[1.08]"
+          className="h-full w-full object-contain"
           src={modelWorkflowVideo}
           autoPlay
           muted
@@ -171,10 +171,6 @@ function Group2() {
           playsInline
           preload="metadata"
           aria-label="How OdontoX model works"
-        />
-        <div
-          className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(44,62,80,0.20),rgba(15,23,42,0.10))]"
-          aria-hidden="true"
         />
       </div>
       <div className="absolute left-[742px] top-[2440px] w-[650px]">
