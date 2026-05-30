@@ -320,7 +320,7 @@ function ReviewRequestModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-[520px] rounded-[24px] border border-white/25 bg-[#3f3f3f] p-5 text-white shadow-2xl">
+      <div className="w-full max-w-[520px] rounded-[24px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-5 text-white shadow-2xl backdrop-blur-[15px]">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-extrabold">Request Doctor Review</h2>
@@ -2634,9 +2634,9 @@ export function ChatAssistantPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] p-[6px] text-white">
+    <div className="min-h-screen bg-[image:var(--odontox-page-bg)] p-[6px] text-[var(--odontox-text)]">
       <div className="grid min-h-[calc(100vh-12px)] grid-cols-[180px_1fr] gap-4">
-        <aside className="flex max-h-[calc(100vh-12px)] flex-col overflow-hidden rounded-r-[28px] border border-white/45 bg-[#464646]">
+        <aside className="flex max-h-[calc(100vh-12px)] flex-col overflow-hidden rounded-r-[28px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] backdrop-blur-[15px]">
           <LogoMark />
 
           <div className="mx-3 border-t border-white/35 py-3 text-center text-[11px] text-white/78">
@@ -2754,8 +2754,8 @@ export function ChatAssistantPage() {
         </aside>
 
         <main className="relative overflow-hidden">
-          <div className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-white/45 bg-[#454545]">
-            <div className="mx-auto w-[88%] border-b border-white/45 px-12 py-10">
+          <div className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] backdrop-blur-[15px]">
+            <div className="mx-auto w-[88%] border-b border-[var(--odontox-border)] px-12 py-10">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-[22px] font-extrabold">
                   {chatMode === "scheduling" ? "Scheduling Assistant" : "OdontoX AI-Assistant"}
@@ -2886,18 +2886,18 @@ export function ChatAssistantPage() {
                 <div className="px-10 pb-8">
                   <form
                     onSubmit={handleSchedulingSend}
-                    className="mx-auto max-w-[720px] rounded-[22px] border border-white/70 bg-gradient-to-l from-[#727272] to-[#343434] px-6 py-5"
+                    className="mx-auto max-w-[720px] rounded-[22px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] px-6 py-5 shadow-[0_18px_50px_rgba(2,6,23,0.28)] backdrop-blur-[15px]"
                   >
                     <div className="flex flex-col gap-4">
                       <textarea
                         value={schedulingInput}
                         onChange={(event) => setSchedulingInput(event.target.value)}
                         placeholder="Ask about clinics, doctors, or say 'I want to book' / بدي احجز موعد"
-                        className="min-h-[64px] w-full resize-none bg-transparent text-[12px] text-white outline-none placeholder:text-white/45"
+                        className="min-h-[64px] w-full resize-none rounded-[16px] border border-[var(--odontox-border)] bg-[var(--odontox-input-bg)] px-4 py-3 text-[12px] text-[var(--odontox-text)] outline-none transition placeholder:text-[rgba(203,213,225,0.62)] focus:border-sky-300/45 focus:ring-2 focus:ring-sky-400/20"
                       />
 
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-[9px] text-white/45">
+                        <span className="text-[9px] text-[var(--odontox-text-muted)]">
                           <Calendar size={14} strokeWidth={1.7} className="inline mr-1" />
                           Scheduling mode
                         </span>
@@ -2907,7 +2907,7 @@ export function ChatAssistantPage() {
                           disabled={sending || !schedulingInput.trim()}
                           aria-label="Send"
                           title="Send"
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10 disabled:opacity-45"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-sky-300/35 bg-[var(--odontox-primary)] text-slate-950 shadow-lg shadow-sky-950/25 transition hover:bg-[var(--odontox-primary-hover)] disabled:border-white/10 disabled:bg-[var(--odontox-surface-strong)] disabled:text-[var(--odontox-text-soft)] disabled:opacity-70"
                         >
                           {sending ? (
                             <Loader2 size={22} className="animate-spin" />
@@ -3011,22 +3011,22 @@ export function ChatAssistantPage() {
                 <div className="px-10 pb-8">
                   <form
                     onSubmit={handleSubmit}
-                    className="mx-auto max-w-[720px] rounded-[22px] border border-white/70 bg-gradient-to-l from-[#727272] to-[#343434] px-6 py-5"
+                    className="mx-auto max-w-[720px] rounded-[22px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] px-6 py-5 shadow-[0_18px_50px_rgba(2,6,23,0.28)] backdrop-blur-[15px]"
                   >
                     <div className="flex flex-col gap-4">
                       <textarea
                         value={input}
                         onChange={(event) => setInput(event.target.value)}
                         placeholder="Ask about general Dental questions..."
-                        className="min-h-[64px] w-full resize-none bg-transparent text-[12px] text-white outline-none placeholder:text-white/45"
+                        className="min-h-[64px] w-full resize-none rounded-[16px] border border-[var(--odontox-border)] bg-[var(--odontox-input-bg)] px-4 py-3 text-[12px] text-[var(--odontox-text)] outline-none transition placeholder:text-[rgba(203,213,225,0.62)] focus:border-sky-300/45 focus:ring-2 focus:ring-sky-400/20"
                       />
 
                       <div className="flex items-center justify-between gap-3">
-                        <label className="flex cursor-pointer items-center gap-1 text-[9px] text-white/45">
+                        <label className="flex cursor-pointer items-center gap-1 text-[9px] text-[var(--odontox-text-muted)] transition hover:text-[var(--odontox-text)]">
                           <Paperclip size={17} strokeWidth={1.7} />
                           Attach X ray image
                           <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
-                          <span className="ml-2 max-w-[160px] truncate text-white/70">{selectedFile?.name || ""}</span>
+                          <span className="ml-2 max-w-[160px] truncate text-[var(--odontox-text)]">{selectedFile?.name || ""}</span>
                         </label>
 
                         <button
@@ -3034,7 +3034,7 @@ export function ChatAssistantPage() {
                           disabled={sending || (!input.trim() && !selectedFile)}
                           aria-label="Send"
                           title="Send"
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10 disabled:opacity-45"
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-sky-300/35 bg-[var(--odontox-primary)] text-slate-950 shadow-lg shadow-sky-950/25 transition hover:bg-[var(--odontox-primary-hover)] disabled:border-white/10 disabled:bg-[var(--odontox-surface-strong)] disabled:text-[var(--odontox-text-soft)] disabled:opacity-70"
                         >
                           {sending ? (
                             <Loader2 size={22} className="animate-spin" />

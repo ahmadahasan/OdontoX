@@ -1,6 +1,7 @@
 # ENV
 .env
 **/.env
+*.env.local
 **/.env.local
 **/.env.*.local
 
@@ -8,6 +9,7 @@
 node_modules/
 venv/
 .venv/
+.venv-gateway/
 
 # Python
 __pycache__/
@@ -28,6 +30,9 @@ build/
 *.pt
 *.pth
 *.onnx
+weights/
+best.pt
+last.pt
 wandb/
 huggingface/
 !Rag_Model/Rag_Model/models/.gitkeep
@@ -35,6 +40,16 @@ huggingface/
 # DB
 *.db
 *.sqlite3
+*.sql
+!OdontoX/database_scheme.sql
+!OdontoX/backend/config/
+!OdontoX/backend/config/*.sql
+!OdontoX/docker/
+!OdontoX/docker/mysql/
+!OdontoX/docker/mysql/*.sql
+
+# Runtime uploads
+OdontoX/backend/uploads/
 
 # OS / IDE
 .DS_Store

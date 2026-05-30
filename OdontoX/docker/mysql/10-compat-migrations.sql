@@ -11,3 +11,4 @@ SOURCE /docker-entrypoint-initdb.d/config/create-doctor-clinic-ratings.sql;
 SOURCE /docker-entrypoint-initdb.d/config/add-dentist-clinic-location.sql;
 SOURCE /docker-entrypoint-initdb.d/config/alter-messages-type-enum.sql;
 SOURCE /docker-entrypoint-initdb.d/config/add-schedule-break-window.sql;
+SOURCE /docker-entrypoint-initdb.d/config/add-user-medical-history.sql;

@@ -215,7 +215,7 @@ export function Layout() {
             aria-modal="true"
             aria-labelledby="dentist-logout-confirm-title"
             aria-describedby="dentist-logout-confirm-description"
-            className="w-full max-w-[420px] rounded-[18px] border border-white/35 bg-[#464646] p-6 shadow-2xl"
+            className="w-full max-w-[420px] rounded-[18px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-6 shadow-2xl backdrop-blur-[15px]"
           >
             <h2 id="dentist-logout-confirm-title" className="text-lg font-extrabold">
               Log out?

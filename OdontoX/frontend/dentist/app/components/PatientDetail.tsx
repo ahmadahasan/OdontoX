@@ -199,7 +199,7 @@ export function PatientDetail() {
           Back to Patients
         </Link>
 
-        <div className="mb-5 rounded-[15px] border border-white/80 bg-[#454545] p-5">
+        <div className="mb-5 rounded-[15px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-5 backdrop-blur-[15px]">
           <div className="flex items-start gap-4">
             <div className="flex size-[53px] items-center justify-center rounded-full bg-white/18">
               <User className="text-white" size={30} />
@@ -258,12 +258,12 @@ export function PatientDetail() {
 
         {activeTab === 'history' && (
         <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
-          <section className="rounded-[15px] border border-white/80 bg-[#454545] p-5">
+          <section className="rounded-[15px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-5 backdrop-blur-[15px]">
             <h2 className="mb-4 font-['Inter:Bold',sans-serif] text-[20px] text-white">Patient History</h2>
             <div className="space-y-3 text-white">
               <div>
                 <span className="text-white/70">Status:</span>{' '}
-                <span className={`px-2 py-1 rounded text-sm ${patient.status === 'active' ? 'bg-green-500/20 text-green-300' : 'bg-gray-500/20 text-gray-300'}`}>
+                <span className={`px-2 py-1 rounded text-sm ${patient.status === 'active' ? 'bg-green-500/20 text-green-300' : 'bg-[var(--odontox-surface-strong)] text-[var(--odontox-text-muted)]'}`}>
                   {patient.status}
                 </span>
               </div>
@@ -278,7 +278,25 @@ export function PatientDetail() {
             </div>
           </section>
 
-          <section className="rounded-[15px] border border-white/80 bg-[#454545] p-5">
+          <section className="rounded-[15px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-5 backdrop-blur-[15px]">
+            <h2 className="mb-4 font-['Inter:Bold',sans-serif] text-[20px] text-white">Medical history</h2>
+            <div className="space-y-4 text-[14px]">
+              <div>
+                <p className="font-['Inter:Bold',sans-serif] text-white">Conditions</p>
+                <p className="mt-2 whitespace-pre-wrap break-words leading-6 text-white/70">
+                  {patient.medicalConditions || 'Not provided'}
+                </p>
+              </div>
+              <div>
+                <p className="font-['Inter:Bold',sans-serif] text-white">Current medications</p>
+                <p className="mt-2 whitespace-pre-wrap break-words leading-6 text-white/70">
+                  {patient.currentMedications || 'Not provided'}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section className="rounded-[15px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-5 backdrop-blur-[15px]">
             <h2 className="mb-4 font-['Inter:Bold',sans-serif] text-[20px] text-white">Appointments</h2>
             {appointments.length === 0 ? (
               <div className="flex items-center gap-3 text-white/65">
@@ -307,7 +325,7 @@ export function PatientDetail() {
         <div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {xrays.map((xray) => (
-              <div key={xray.id} className="rounded-[15px] border border-white/80 bg-[#454545] p-4">
+              <div key={xray.id} className="rounded-[15px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-4 backdrop-blur-[15px]">
                 <AuthenticatedImage
                   src={xray.imageUrl}
                   alt={xray.type}
@@ -338,7 +356,7 @@ export function PatientDetail() {
         <div>
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {aiResults.map((result) => (
-              <div key={result.id} className="rounded-[15px] border border-white/80 bg-[#454545] p-5">
+              <div key={result.id} className="rounded-[15px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-5 backdrop-blur-[15px]">
                 <div className="mb-4 flex items-start justify-between gap-4">
                   <div>
                     <h3 className="font-['Inter:Bold',sans-serif] text-[18px] text-white">{result.filename}</h3>
@@ -391,7 +409,7 @@ export function PatientDetail() {
           </button>
 
           {showPrescriptionForm && (
-            <form onSubmit={handleCreatePrescription} className="rounded-[15px] border border-white/80 bg-[#454545] p-6 mb-6">
+            <form onSubmit={handleCreatePrescription} className="rounded-[15px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-6 mb-6 backdrop-blur-[15px]">
               <h3 className="font-['Inter:Bold',sans-serif] text-white text-[20px] mb-4">New Prescription</h3>
               <div className="grid grid-cols-2 gap-4">
                 <input name="medication" placeholder="Medication" required className="bg-white/10 border border-white/50 rounded-lg px-4 py-2 text-white placeholder:text-white/50" />
@@ -408,7 +426,7 @@ export function PatientDetail() {
 
           <div className="space-y-4">
             {prescriptions.map((prescription) => (
-              <div key={prescription.id} className="rounded-[15px] border border-white/80 bg-[#454545] p-6">
+              <div key={prescription.id} className="rounded-[15px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-6 backdrop-blur-[15px]">
                 <div className="flex items-start gap-3">
                   <Pill className="text-white mt-1" size={20} />
                   <div className="flex-1">
@@ -444,7 +462,7 @@ export function PatientDetail() {
           </button>
 
           {showTreatmentForm && (
-            <form onSubmit={handleCreateTreatmentPlan} className="rounded-[15px] border border-white/80 bg-[#454545] p-6 mb-6">
+            <form onSubmit={handleCreateTreatmentPlan} className="rounded-[15px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-6 mb-6 backdrop-blur-[15px]">
               <h3 className="font-['Inter:Bold',sans-serif] text-white text-[20px] mb-4">New Treatment Plan</h3>
               <div className="space-y-4">
                 <input name="title" placeholder="Plan Title" required className="w-full bg-white/10 border border-white/50 rounded-lg px-4 py-2 text-white placeholder:text-white/50" />
@@ -461,7 +479,7 @@ export function PatientDetail() {
                       <input name={`medicine_${index}_times_per_day`} type="number" min="1" max="8" placeholder="Times/day" className="bg-white/10 border border-white/40 rounded-lg px-3 py-2 text-white placeholder:text-white/50" />
                       <input name={`medicine_${index}_duration_days`} type="number" min="1" placeholder="Duration days" className="bg-white/10 border border-white/40 rounded-lg px-3 py-2 text-white placeholder:text-white/50" />
                       <input name={`medicine_${index}_start_date`} type="date" className="bg-white/10 border border-white/40 rounded-lg px-3 py-2 text-white placeholder:text-white/50 lg:col-span-2" />
-                      <select name={`medicine_${index}_color`} defaultValue={medicineColors[index % medicineColors.length]} className="bg-[#454545] border border-white/40 rounded-lg px-3 py-2 text-white">
+                      <select name={`medicine_${index}_color`} defaultValue={medicineColors[index % medicineColors.length]} className="bg-[rgba(2,6,23,0.62)] border border-[var(--odontox-border-strong)] rounded-lg px-3 py-2 text-white">
                         <option value="#ffffff">White</option>
                         <option value="#ff6f75">Red</option>
                         <option value="#99c36a">Green</option>
@@ -480,14 +498,14 @@ export function PatientDetail() {
 
           <div className="space-y-4">
             {treatmentPlans.map((plan) => (
-              <div key={plan.id} className="rounded-[15px] border border-white/80 bg-[#454545] p-6">
+              <div key={plan.id} className="rounded-[15px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-6 backdrop-blur-[15px]">
                 <div className="flex items-start gap-3">
                   <FileText className="text-white mt-1" size={20} />
                   <div className="flex-1">
                     <div className="flex justify-between items-start mb-3">
                       <h3 className="font-['Inter:Bold',sans-serif] text-white text-[18px]">{plan.title}</h3>
                       <span className={`px-2 py-1 rounded text-sm ${
-                        plan.status === 'draft' ? 'bg-gray-500/20 text-gray-300' :
+                        plan.status === 'draft' ? 'bg-[var(--odontox-surface-strong)] text-[var(--odontox-text-muted)]' :
                         plan.status === 'proposed' ? 'bg-blue-500/20 text-blue-300' :
                         plan.status === 'approved' ? 'bg-green-500/20 text-green-300' :
                         plan.status === 'in-progress' ? 'bg-yellow-500/20 text-yellow-300' :

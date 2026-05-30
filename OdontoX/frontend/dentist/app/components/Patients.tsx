@@ -190,7 +190,7 @@ export function Patients() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search patients by name or email..."
-            className="h-[52px] w-full rounded-[18px] border border-white/80 bg-[#454545] pl-14 pr-5 text-[17px] text-white outline-none placeholder:text-white/45 focus:ring-2 focus:ring-white/40"
+            className="h-[52px] w-full rounded-[18px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] pl-14 pr-5 text-[17px] text-white outline-none placeholder:text-white/45 focus:ring-2 focus:ring-white/40"
           />
         </div>
 
@@ -213,7 +213,7 @@ export function Patients() {
         )}
 
         {!loading && !searching && cards.length === 0 ? (
-          <div className="rounded-[18px] border border-white/50 bg-[#454545] px-6 py-10 text-center text-white/70">
+          <div className="rounded-[18px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] px-6 py-10 text-center text-white/70 backdrop-blur-[15px]">
             {searchNotice
               ? 'No search results are available right now.'
               : isSearchingAll
@@ -279,14 +279,14 @@ export function Patients() {
                 <Link
                   key={patient.id}
                   to={`/dentist/patients/${patient.id}`}
-                  className="min-h-[176px] rounded-[18px] border border-white/80 bg-[#454545] p-6 transition hover:bg-[#505050]"
+                  className="min-h-[176px] rounded-[18px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-6 transition hover:bg-[var(--odontox-surface-strong)]"
                 >
                   {content}
                 </Link>
               ) : (
                 <div
                   key={patient.id}
-                  className="min-h-[176px] rounded-[18px] border border-white/80 bg-[#454545] p-6"
+                  className="min-h-[176px] rounded-[18px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-6 backdrop-blur-[15px]"
                 >
                   {content}
                 </div>

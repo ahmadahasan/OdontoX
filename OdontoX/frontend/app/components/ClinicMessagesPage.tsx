@@ -300,7 +300,7 @@ export function ClinicMessagesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] p-[6px] text-white">
+    <div className="min-h-screen bg-[image:var(--odontox-page-bg)] p-[6px] text-[var(--odontox-text)]">
       <div className="grid min-h-[calc(100vh-12px)] grid-cols-[180px_1fr] gap-4">
         <PatientSidebar
           profile={profile}
@@ -310,8 +310,8 @@ export function ClinicMessagesPage() {
           onLogout={handleLogout}
         />
 
-        <main className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-white/45 bg-[#454545]">
-          <div className="mx-auto w-[88%] border-b border-white/45 px-12 py-8">
+        <main className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] backdrop-blur-[15px]">
+          <div className="mx-auto w-[88%] border-b border-[var(--odontox-border)] px-12 py-8">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="text-[22px] font-extrabold">Clinic messages</h1>
               <button
@@ -340,7 +340,7 @@ export function ClinicMessagesPage() {
                   )[0];
                   setSelectedDentistId(firstDoctor ? String(firstDoctor.dentist_id || "") : "");
                 }}
-                className="h-11 rounded-xl border border-white/30 bg-[#3f3f3f] px-3 text-sm text-white outline-none"
+                className="h-11 rounded-xl border border-[var(--odontox-border-strong)] bg-[rgba(2,6,23,0.62)] px-3 text-sm text-white outline-none"
               >
                 <option value="">Select clinic</option>
                 {clinicChoices.map((clinic) => (
@@ -353,7 +353,7 @@ export function ClinicMessagesPage() {
               <select
                 value={selectedDentistId}
                 onChange={(event) => setSelectedDentistId(event.target.value)}
-                className="h-11 rounded-xl border border-white/30 bg-[#3f3f3f] px-3 text-sm text-white outline-none disabled:opacity-60"
+                className="h-11 rounded-xl border border-[var(--odontox-border-strong)] bg-[rgba(2,6,23,0.62)] px-3 text-sm text-white outline-none disabled:opacity-60"
                 disabled={!selectedClinicId}
               >
                 <option value="">Select doctor</option>
@@ -450,7 +450,7 @@ export function ClinicMessagesPage() {
               <div className="px-8 pb-6">
                 <form
                   onSubmit={sendMessage}
-                  className="mx-auto max-w-[760px] rounded-[22px] border border-white/70 bg-gradient-to-l from-[#727272] to-[#343434] px-6 py-5"
+                  className="mx-auto max-w-[760px] rounded-[22px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] px-6 py-5 shadow-[0_18px_50px_rgba(2,6,23,0.28)] backdrop-blur-[15px]"
                 >
                   <div className="flex items-center gap-4">
                     <textarea
@@ -458,14 +458,14 @@ export function ClinicMessagesPage() {
                       onChange={(event) => setInput(event.target.value)}
                       disabled={!activeConversation}
                       placeholder="Message your doctor..."
-                      className="min-h-[64px] flex-1 resize-none bg-transparent text-[12px] text-white outline-none placeholder:text-white/45 disabled:opacity-50"
+                      className="min-h-[64px] flex-1 resize-none rounded-[16px] border border-[var(--odontox-border)] bg-[var(--odontox-input-bg)] px-4 py-3 text-[12px] text-[var(--odontox-text)] outline-none transition placeholder:text-[rgba(203,213,225,0.62)] focus:border-sky-300/45 focus:ring-2 focus:ring-sky-400/20 disabled:opacity-50"
                     />
                     <button
                       type="submit"
                       disabled={!activeConversation || sending || !input.trim()}
                       aria-label="Send"
                       title="Send"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10 disabled:opacity-45"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-sky-300/35 bg-[var(--odontox-primary)] text-slate-950 shadow-lg shadow-sky-950/25 transition hover:bg-[var(--odontox-primary-hover)] disabled:border-white/10 disabled:bg-[var(--odontox-surface-strong)] disabled:text-[var(--odontox-text-soft)] disabled:opacity-70"
                     >
                       <Send size={27} fill="currentColor" strokeWidth={1.8} />
                     </button>

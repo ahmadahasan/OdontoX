@@ -19,6 +19,8 @@ const User = sequelize.define(
     email: { type: DataTypes.STRING(190), allowNull: false },
     phone: { type: DataTypes.STRING(20), allowNull: true },
     date_of_birth: { type: DataTypes.DATEONLY, allowNull: true },
+    medical_conditions: { type: DataTypes.TEXT, allowNull: true },
+    current_medications: { type: DataTypes.TEXT, allowNull: true },
     password_hash: { type: DataTypes.STRING(255), allowNull: true },
     oauth_provider: { type: DataTypes.STRING(30), allowNull: true },
     oauth_subject: { type: DataTypes.STRING(190), allowNull: true },

@@ -2,8 +2,8 @@ html,
 body,
 #root {
   min-height: 100%;
-  background: #05070d !important;
-  color: #f8fafc;
+  background: var(--odontox-page-bg, radial-gradient(circle at 30% 20%, #2c3e50, #0f172a 60%, #020617 100%)) !important;
+  color: var(--odontox-text, #f8fafc);
 }
 
 body {
@@ -16,42 +16,45 @@ body {
 [class*="bg-\\[rgba\\(217\\,217\\,217\\,0\\.3\\)\\]"],
 [class*="bg-\\[rgba\\(217\\,217\\,217\\,0\\.32\\)\\]"],
 [class*="bg-\\[rgba\\(217\\,217\\,217\\,0\\.35\\)\\]"] {
-  background-color: rgba(15, 23, 42, 0.9) !important;
+  background: var(--odontox-surface, rgba(255, 255, 255, 0.03)) !important;
+  border-color: var(--odontox-border, rgba(255, 255, 255, 0.08)) !important;
+  backdrop-filter: blur(15px);
 }
 
 [class*="hover\\:bg-\\[rgba\\(217\\,217\\,217\\,0\\.35\\)\\]"]:hover,
 [class*="hover\\:bg-white\\/10"]:hover,
 [class*="hover\\:bg-white\\/20"]:hover,
 [class*="hover\\:bg-white\\/30"]:hover {
-  background-color: rgba(30, 41, 59, 0.95) !important;
+  background: var(--odontox-surface-strong, rgba(255, 255, 255, 0.06)) !important;
 }
 
 [class*="border-white"] {
-  border-color: rgba(148, 163, 184, 0.7) !important;
+  border-color: var(--odontox-border-strong, rgba(148, 163, 184, 0.22)) !important;
 }
 
 [class*="text-white\\/50"] {
-  color: rgba(226, 232, 240, 0.68) !important;
+  color: rgba(203, 213, 225, 0.68) !important;
 }
 
 [class*="text-white\\/55"],
 [class*="text-white\\/60"],
 [class*="text-white\\/65"],
 [class*="text-white\\/70"] {
-  color: rgba(226, 232, 240, 0.78) !important;
+  color: rgba(203, 213, 225, 0.82) !important;
 }
 
 [class*="text-white\\/75"],
 [class*="text-white\\/80"],
 [class*="text-white\\/85"] {
-  color: rgba(248, 250, 252, 0.9) !important;
+  color: rgba(248, 250, 252, 0.92) !important;
 }
 
 input,
 textarea,
 select {
-  background-color: rgba(2, 6, 23, 0.72) !important;
-  color: #f8fafc !important;
+  background: var(--odontox-input-bg, rgba(15, 23, 42, 0.45)) !important;
+  border-color: var(--odontox-border-strong, rgba(148, 163, 184, 0.22)) !important;
+  color: var(--odontox-text, #f8fafc) !important;
 }
 
 input::placeholder,
@@ -65,7 +68,7 @@ option {
 }
 
 .bg-black {
-  background-color: #05070d !important;
+  background: var(--odontox-page-bg, radial-gradient(circle at 30% 20%, #2c3e50, #0f172a 60%, #020617 100%)) !important;
 }
 
 .text-black {
@@ -75,6 +78,61 @@ option {
 .bg-white.text-black,
 button.bg-white,
 a.bg-white {
-  background-color: #e2e8f0 !important;
+  background: var(--odontox-primary, #60a5fa) !important;
   color: #020617 !important;
+}
+
+[class*="bg-black\\/"],
+[class*="bg-[#050505]"],
+[class*="bg-[#454545]"],
+[class*="bg-[#464646]"],
+[class*="bg-[#3f3f3f]"],
+[class*="bg-[#444]"],
+[class*="bg-[#3f3f3f]"],
+[class*="bg-[#4a4a4a]"],
+[class*="bg-[#505050]"],
+[class*="bg-[#777]"],
+[class*="bg-[#7b7b78]"],
+[class*="bg-[#7f7f7c]"],
+[class*="bg-[#858581]"],
+[class*="bg-[#6d6d6dcc]"],
+[class*="bg-[#0c0c10]"],
+[class*="bg-[#04050a]"],
+[class*="bg-[#0a0b10]"],
+[class*="bg-\\[\\#11151f\\]"],
+[class*="bg-\\[\\#1e1e1e\\]"] {
+  background: var(--odontox-surface, rgba(255, 255, 255, 0.03)) !important;
+  backdrop-filter: blur(15px);
+}
+
+[class*="bg-[#050505]"] {
+  background: var(--odontox-page-bg, radial-gradient(circle at 30% 20%, #2c3e50, #0f172a 60%, #020617 100%)) !important;
+  backdrop-filter: none;
+}
+
+[class*="border-\\[\\#364153\\]"] {
+  border-color: var(--odontox-border, rgba(255, 255, 255, 0.08)) !important;
+}
+
+[class*="text-\\[\\#1e1e1e\\]"],
+[class*="text-\\[\\#202124\\]"] {
+  color: #020617 !important;
+}
+
+[class*="bg-slate-"],
+[class*="bg-zinc-"],
+[class*="bg-neutral-"],
+[class*="bg-gray-"] {
+  background-color: var(--odontox-surface, rgba(255, 255, 255, 0.03));
+  border-color: var(--odontox-border, rgba(255, 255, 255, 0.08));
+}
+
+a:not([class*="text-"]):not(.bg-white) {
+  color: var(--odontox-primary, #60a5fa);
+}
+
+button:disabled,
+[aria-disabled="true"] {
+  opacity: 0.48;
+  cursor: not-allowed;
 }

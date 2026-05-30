@@ -322,7 +322,7 @@ function ModalShell({
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/35 px-4 pt-10 text-white">
       <div className={wide ? "w-full max-w-[820px]" : "w-full max-w-[650px]"}>
         <p className="mb-2 text-[16px] font-bold text-white/35">{title}</p>
-        <section className="relative rounded-[26px] border border-white/75 bg-[#777] px-8 py-9 shadow-2xl">
+        <section className="relative rounded-[26px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] px-8 py-9 shadow-2xl backdrop-blur-[15px]">
           <button
             type="button"
             onClick={onClose}
@@ -855,9 +855,9 @@ export function PatientTreatmentPlanPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] p-[6px] text-white">
+    <div className="min-h-screen bg-[image:var(--odontox-page-bg)] p-[6px] text-[var(--odontox-text)]">
       <div className="grid min-h-[calc(100vh-12px)] grid-cols-[180px_1fr] gap-4">
-        <aside className="flex max-h-[calc(100vh-12px)] flex-col overflow-hidden rounded-r-[28px] border border-white/45 bg-[#464646]">
+        <aside className="flex max-h-[calc(100vh-12px)] flex-col overflow-hidden rounded-r-[28px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] backdrop-blur-[15px]">
           <LogoMark />
 
           <div className="mx-3 border-t border-white/35 py-3 text-center text-[11px] text-white/78">
@@ -938,7 +938,7 @@ export function PatientTreatmentPlanPage() {
           </div>
         </aside>
 
-        <main className="h-[calc(100vh-12px)] overflow-y-auto rounded-tl-[24px] border border-white/55 bg-[#454545] px-8 py-6">
+        <main className="h-[calc(100vh-12px)] overflow-y-auto rounded-tl-[24px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] px-8 py-6 backdrop-blur-[15px]">
           <div className="mx-auto flex min-h-full max-w-[1060px] flex-col">
             <div className="border-b border-white/55 pb-1">
               <h1 className="px-3 text-[20px] font-extrabold leading-8">Treatment Planning</h1>
@@ -984,7 +984,7 @@ export function PatientTreatmentPlanPage() {
                   onClick={openReserveAppointment}
                   aria-label="Reserve appointment"
                   title="Reserve appointment"
-                  className="flex h-4 w-4 items-center justify-center rounded bg-white text-[#454545] transition hover:bg-white/85"
+                  className="flex h-4 w-4 items-center justify-center rounded bg-[var(--odontox-primary)] text-[#020617] transition hover:bg-[var(--odontox-primary-strong)] hover:text-white"
                 >
                   <Plus size={12} strokeWidth={3} />
                 </button>
@@ -1046,7 +1046,7 @@ export function PatientTreatmentPlanPage() {
               onClick={openAddMedicine}
               aria-label="Add medicine"
               title="Add medicine"
-              className="flex h-4 w-4 items-center justify-center rounded bg-white text-[#454545] transition hover:bg-white/85"
+              className="flex h-4 w-4 items-center justify-center rounded bg-[var(--odontox-primary)] text-[#020617] transition hover:bg-[var(--odontox-primary-strong)] hover:text-white"
             >
               <Plus size={12} strokeWidth={3} />
             </button>

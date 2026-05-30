@@ -457,7 +457,7 @@ export function UserAppointmentsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] p-[6px] text-white">
+    <div className="min-h-screen bg-[image:var(--odontox-page-bg)] p-[6px] text-[var(--odontox-text)]">
       <div className="grid min-h-[calc(100vh-12px)] grid-cols-[180px_1fr] gap-4">
         {toast ? (
           <div
@@ -471,7 +471,7 @@ export function UserAppointmentsPage() {
             {toast.message}
           </div>
         ) : null}
-        <aside className="flex max-h-[calc(100vh-12px)] flex-col overflow-hidden rounded-r-[28px] border border-white/45 bg-[#464646]">
+        <aside className="flex max-h-[calc(100vh-12px)] flex-col overflow-hidden rounded-r-[28px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] backdrop-blur-[15px]">
           <LogoMark />
 
           <div className="mx-3 border-t border-white/35 py-3 text-center text-[11px] text-white/78">
@@ -552,7 +552,7 @@ export function UserAppointmentsPage() {
           </div>
         </aside>
 
-        <main className="h-[calc(100vh-12px)] overflow-y-auto rounded-tl-[24px] border border-white/55 bg-[#454545] px-10 py-8">
+        <main className="h-[calc(100vh-12px)] overflow-y-auto rounded-tl-[24px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] px-10 py-8 backdrop-blur-[15px]">
           <div className="mx-auto max-w-[980px]">
             <div className="border-b border-white/45 pb-6">
               <h1 className="text-[24px] font-extrabold">My Appointments</h1>

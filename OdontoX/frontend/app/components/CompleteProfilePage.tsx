@@ -54,7 +54,7 @@ export function CompleteProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] p-[6px] text-white">
+    <div className="min-h-screen bg-[image:var(--odontox-page-bg)] p-[6px] text-[var(--odontox-text)]">
       <div className="grid min-h-[calc(100vh-12px)] grid-cols-[210px_1fr] gap-8">
         <PatientSidebar
           profile={profile}
@@ -67,8 +67,8 @@ export function CompleteProfilePage() {
           disableNewChat
         />
 
-        <main className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-white/45 bg-[#454545]">
-          <div className="mx-auto w-[88%] border-b border-white/45 px-12 py-10">
+        <main className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] backdrop-blur-[15px]">
+          <div className="mx-auto w-[88%] border-b border-[var(--odontox-border)] px-12 py-10">
             <h1 className="text-[22px] font-extrabold">Welcome {profile?.first_name || "user"}</h1>
           </div>
 
@@ -79,7 +79,7 @@ export function CompleteProfilePage() {
             <button
               type="button"
               onClick={() => navigate("/profile")}
-              className="mt-10 rounded-lg bg-white px-4 py-3 text-[12px] font-bold text-[#202020] transition hover:bg-white/85"
+              className="mt-10 rounded-lg bg-[var(--odontox-primary)] px-4 py-3 text-[12px] font-bold text-[#020617] transition hover:bg-[var(--odontox-primary-strong)] hover:text-white"
             >
               Finish my profile
             </button>

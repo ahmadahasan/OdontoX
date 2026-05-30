@@ -63,6 +63,8 @@ CREATE TABLE users (
   email VARCHAR(190) NOT NULL,
   phone VARCHAR(20) NULL,
   date_of_birth DATE NULL,
+  medical_conditions TEXT NULL,
+  current_medications TEXT NULL,
   password_hash VARCHAR(255) NULL,
   oauth_provider VARCHAR(30) NULL,
   oauth_subject VARCHAR(190) NULL,

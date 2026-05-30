@@ -27,6 +27,8 @@ const mapUserProfile = (row) => {
     email: row.email,
     phone: row.phone,
     date_of_birth: row.date_of_birth,
+    medical_conditions: row.medical_conditions || null,
+    current_medications: row.current_medications || null,
     profile_picture_url: toProfilePictureUrl(row),
     role: row.role?.name || row.role,
     is_2fa_enabled: Boolean(row.is_2fa_enabled),
@@ -87,6 +89,8 @@ const updateUserProfile = async ({
   email,
   phone,
   date_of_birth,
+  medical_conditions,
+  current_medications,
   profile_picture = undefined,
 }) => {
   const full_name = `${first_name} ${last_name}`.trim();
@@ -109,6 +113,21 @@ const updateUserProfile = async ({
     date_of_birth === "" || date_of_birth === null || typeof date_of_birth === "undefined"
       ? user.date_of_birth
       : date_of_birth;
+  const normalizeOptionalText = (value, currentValue) => {
+    if (typeof value === "undefined") {
+      return currentValue || null;
+    }
+    const normalized = String(value || "").trim();
+    return normalized || null;
+  };
+  const nextMedicalConditions = normalizeOptionalText(
+    medical_conditions,
+    user.medical_conditions
+  );
+  const nextCurrentMedications = normalizeOptionalText(
+    current_medications,
+    user.current_medications
+  );
 
   if (nextPhone) {
     const existingPhone = await User.findOne({
@@ -124,6 +143,8 @@ const updateUserProfile = async ({
     email,
     phone: nextPhone,
     date_of_birth: nextDateOfBirth,
+    medical_conditions: nextMedicalConditions,
+    current_medications: nextCurrentMedications,
     profile_image_url:
       typeof profile_picture === "undefined" ? user.profile_image_url : profile_picture,
     updated_at: new Date(),

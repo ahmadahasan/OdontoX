@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, useState } from "react";
 import type { MouseEvent, ReactElement } from "react";
+import { createPortal } from "react-dom";
 
 export function LogoutConfirmDialog({
   children,
@@ -21,29 +22,27 @@ export function LogoutConfirmDialog({
       })
     : children;
 
-  return (
-    <>
-      {trigger}
-      {open ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-white/6 px-4 text-white backdrop-blur-xl">
+  const dialog = open
+    ? createPortal(
+        <div className="fixed inset-0 z-[9999] flex min-h-screen items-center justify-center bg-[#020617]/78 px-4 text-[var(--odontox-text)] backdrop-blur-xl">
           <section
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="logout-confirm-title"
             aria-describedby="logout-confirm-description"
-            className="w-full max-w-[420px] rounded-[24px] border border-white/25 bg-white/10 p-6 shadow-2xl backdrop-blur-2xl"
+            className="w-full max-w-[420px] rounded-[24px] border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] p-6 shadow-[0_24px_80px_rgba(0,0,0,0.38)] backdrop-blur-[15px]"
           >
-            <h2 id="logout-confirm-title" className="text-lg font-extrabold">
+            <h2 id="logout-confirm-title" className="text-lg font-extrabold text-[var(--odontox-text)]">
               Log out?
             </h2>
-            <p id="logout-confirm-description" className="mt-2 text-sm leading-5 text-white/70">
+            <p id="logout-confirm-description" className="mt-2 text-sm leading-5 text-[var(--odontox-text-muted)]">
               Are you sure you want to log out of your account?
             </p>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="rounded-lg border border-white/45 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/10"
+                className="rounded-lg border border-[var(--odontox-border-strong)] px-4 py-2 text-sm font-bold text-[var(--odontox-text)] transition hover:bg-[var(--odontox-surface-strong)]"
               >
                 Cancel
               </button>
@@ -53,14 +52,21 @@ export function LogoutConfirmDialog({
                   setOpen(false);
                   onConfirm();
                 }}
-                className="rounded-lg bg-white px-4 py-2 text-sm font-bold text-[#333] transition hover:bg-white/85"
+                className="rounded-lg bg-[var(--odontox-primary)] px-4 py-2 text-sm font-bold text-[#020617] transition hover:bg-[var(--odontox-primary-strong)] hover:text-white"
               >
                 Confirm logout
               </button>
             </div>
           </section>
-        </div>
-      ) : null}
+        </div>,
+        document.body,
+      )
+    : null;
+
+  return (
+    <>
+      {trigger}
+      {dialog}
     </>
   );
 }

@@ -492,6 +492,9 @@ const getMyPatient = async ({ dentistId, patientId }) => {
       u.full_name,
       u.email,
       u.phone,
+      u.date_of_birth,
+      u.medical_conditions,
+      u.current_medications,
       c.name AS clinic_name,
       up.share_data_with_dentists,
       up.share_data_for_research

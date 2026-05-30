@@ -153,7 +153,7 @@ export function Schedules() {
                   className={`w-full px-4 py-2 rounded-lg font-['Inter:Medium',sans-serif] transition-colors ${
                     schedule.isActive
                       ? 'bg-green-500/20 text-green-300 hover:bg-green-500/30'
-                      : 'bg-gray-500/20 text-gray-300 hover:bg-gray-500/30'
+                      : 'bg-[var(--odontox-surface-strong)] text-[var(--odontox-text-muted)] hover:bg-white/10'
                   }`}
                 >
                   {schedule.isActive ? 'Active' : 'Inactive'}

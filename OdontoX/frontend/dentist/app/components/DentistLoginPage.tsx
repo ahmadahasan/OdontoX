@@ -77,7 +77,7 @@ export function DentistLoginPage() {
   return (
     <div className="min-h-screen bg-black px-6 py-8 text-white">
       <div className="mx-auto flex w-full max-w-[1180px] items-center gap-3 border-b border-white/30 pb-5">
-        <Link to="/" className="flex items-center gap-3">
+        <Link to="/" className="flex items-center gap-3 text-white">
           <img alt="DontoX Logo" className="h-[52px] w-[53px] object-contain" src={imgLogo} />
           <div className="font-['Inter:Bold',sans-serif] text-[34px] font-bold tracking-[-0.68px]">
             dontoX

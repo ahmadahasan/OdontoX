@@ -18,6 +18,8 @@ export interface Patient {
   email: string;
   phone: string;
   dateOfBirth: string;
+  medicalConditions?: string | null;
+  currentMedications?: string | null;
   lastVisit: string;
   nextAppointment?: string;
   status: "active" | "inactive";
@@ -278,7 +280,9 @@ const mapPatient = (row: any): Patient => ({
   name: row.full_name || "Patient",
   email: row.email || "",
   phone: row.phone || "",
-  dateOfBirth: "",
+  dateOfBirth: row.date_of_birth || "",
+  medicalConditions: row.medical_conditions || null,
+  currentMedications: row.current_medications || null,
   lastVisit: row.assigned_at ? String(row.assigned_at).slice(0, 10) : "",
   status: "active",
 });

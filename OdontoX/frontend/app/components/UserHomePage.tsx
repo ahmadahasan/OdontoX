@@ -242,7 +242,7 @@ export function UserHomePage() {
   }, [appointments, medicationSchedules]);
 
   return (
-    <div className="min-h-screen bg-[#050505] p-[6px] text-white">
+    <div className="min-h-screen bg-[image:var(--odontox-page-bg)] p-[6px] text-[var(--odontox-text)]">
       <div className="grid min-h-[calc(100vh-12px)] grid-cols-[180px_1fr] gap-4">
         <PatientSidebar
           profile={profile}
@@ -252,8 +252,8 @@ export function UserHomePage() {
           onLogout={handleLogout}
         />
 
-        <main className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-white/45 bg-[#454545]">
-          <div className="mx-auto w-[88%] border-b border-white/45 px-12 py-10">
+        <main className="flex h-[calc(100vh-12px)] flex-col rounded-tl-[24px] border border-[var(--odontox-border)] bg-[var(--odontox-surface)] backdrop-blur-[15px]">
+          <div className="mx-auto w-[88%] border-b border-[var(--odontox-border)] px-12 py-10">
             <h1 className="text-[22px] font-extrabold">Welcome {profile?.first_name || "user"}</h1>
           </div>
 
@@ -269,14 +269,14 @@ export function UserHomePage() {
                     type="button"
                     onClick={() => acceptClinicInvite(invite.id)}
                     disabled={acceptingInviteId === invite.id}
-                    className="mt-4 rounded-md bg-white px-4 py-2 text-[12px] font-bold text-black transition hover:bg-white/90 disabled:opacity-50"
+                    className="mt-4 rounded-md bg-[var(--odontox-primary)] px-4 py-2 text-[12px] font-bold text-[#020617] transition hover:bg-[var(--odontox-primary-strong)] hover:text-white disabled:opacity-50"
                   >
                     {acceptingInviteId === invite.id ? "Accepting..." : "Accept invite"}
                   </button>
                 </section>
               ))}
 
-              <section className="rounded-md border border-white/50 px-6 py-5">
+              <section className="rounded-md border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] px-6 py-5 backdrop-blur-[15px]">
                 <h2 className="text-[13px] font-bold text-white/75">Todays Doctor tip</h2>
                 <p className="mx-auto mt-5 max-w-[260px] text-[12px] leading-4 text-white/45">
                   {getDailyDentalTip(profile?.date_of_birth)}
@@ -286,7 +286,7 @@ export function UserHomePage() {
               <button
                 type="button"
                 onClick={() => navigate("/chat")}
-                className="w-full rounded-md border border-white/50 px-6 py-4 text-[13px] font-bold text-white/68 transition hover:bg-white/10 hover:text-white"
+                className="w-full rounded-md border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] px-6 py-4 text-[13px] font-bold text-[var(--odontox-text-muted)] transition hover:bg-[var(--odontox-surface-strong)] hover:text-[var(--odontox-text)]"
               >
                 Ask your AI-Assistant any Question!
               </button>
@@ -294,13 +294,13 @@ export function UserHomePage() {
             <button
               type="button"
               onClick={() => navigate("/messages")}
-              className="w-full rounded-md border border-white/50 px-6 py-4 text-[13px] font-bold text-white/68"
+              className="w-full rounded-md border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] px-6 py-4 text-[13px] font-bold text-[var(--odontox-text-muted)] transition hover:bg-[var(--odontox-surface-strong)] hover:text-[var(--odontox-text)]"
             >
               Contact your Doctor
               </button>
             </div>
 
-            <section className="flex min-h-[250px] flex-col rounded-md border border-white/50 px-7 py-5">
+            <section className="flex min-h-[250px] flex-col rounded-md border border-[var(--odontox-border-strong)] bg-[var(--odontox-surface)] px-7 py-5 backdrop-blur-[15px]">
               <h2 className="text-[13px] font-bold text-white/75">What&apos;s on your schedule Today?</h2>
               <div className="flex flex-1 items-center justify-center text-center text-[11px] leading-4 text-white/42">
                 {!scheduleLoaded ? (
