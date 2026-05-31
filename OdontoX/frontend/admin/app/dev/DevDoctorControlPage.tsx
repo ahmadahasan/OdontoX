@@ -8,6 +8,7 @@ import {
   type DoctorSlotGenerationResult,
   type ScheduleDayOfWeek,
 } from "../services/adminApi";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
 
 const DAYS: { code: ScheduleDayOfWeek; label: string; short: string }[] = [
   { code: "mon", label: "Monday", short: "Mon" },
@@ -367,6 +368,12 @@ function DoctorDetailPanel({
   const [slotBusy, setSlotBusy] = useState<"preview" | "generate" | null>(null);
   const [slotError, setSlotError] = useState("");
   const [slotMessage, setSlotMessage] = useState("");
+  const [confirmAction, setConfirmAction] = useState<null | {
+    title: string;
+    body: string;
+    confirmLabel?: string;
+    run: () => Promise<void>;
+  }>(null);
 
   useEffect(() => {
     if (!dentist) return;
@@ -404,13 +411,8 @@ function DoctorDetailPanel({
     }));
   };
 
-  const save = async () => {
-    if (!dentist) return;
-    setSaving(true);
-    setError("");
-    setOkMessage("");
-
-    try {
+  const validateDoctorChanges = () => {
+    if (!dentist) return "Select a doctor first.";
       for (const day of DAYS) {
         const state = dayState[day.code] || defaultDayState();
         if (!state.enabled || state.duplicateCount > 1) {
@@ -419,15 +421,47 @@ function DoctorDetailPanel({
         const start = toMinutes(state.startTime);
         const end = toMinutes(state.endTime);
         if (Number.isNaN(start) || Number.isNaN(end) || end <= start) {
-          throw new Error(`${day.label}: end time must be after start time.`);
+          return `${day.label}: end time must be after start time.`;
         }
         if (Number(state.slotDuration) < 5) {
-          throw new Error(`${day.label}: slot duration must be at least 5 minutes.`);
+          return `${day.label}: slot duration must be at least 5 minutes.`;
         }
         if (Number(state.breakDuration) < 0) {
-          throw new Error(`${day.label}: break duration cannot be negative.`);
+          return `${day.label}: break duration cannot be negative.`;
+        }
+        if (state.enabled && !clinicId) {
+          return "Assign the doctor to a clinic before enabling weekly schedules.";
         }
       }
+      return "";
+  };
+
+  const requestSave = () => {
+    const validationMessage = validateDoctorChanges();
+    setError(validationMessage);
+    setOkMessage("");
+    if (validationMessage) return;
+
+    setConfirmAction({
+      title: "Save doctor changes?",
+      body: "Are you sure you want to save this doctor's clinic assignment, active status, specialization, and weekly recurring schedule changes?",
+      confirmLabel: "Confirm",
+      run: save,
+    });
+  };
+
+  const save = async () => {
+    if (!dentist) return;
+    const validationMessage = validateDoctorChanges();
+    if (validationMessage) {
+      setError(validationMessage);
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setOkMessage("");
+
+    try {
 
       if (specialization.trim() !== (dentist.specialty || "")) {
         await adminApi.updateDentist(dentist.id, {
@@ -450,9 +484,6 @@ function DoctorDetailPanel({
         }
 
         if (state.enabled) {
-          if (!clinicId) {
-            throw new Error("Assign the doctor to a clinic before enabling weekly schedules.");
-          }
           const payload = {
             clinic_id: clinicId,
             dentist_id: dentist.id,
@@ -499,6 +530,15 @@ function DoctorDetailPanel({
     } finally {
       setSlotBusy(null);
     }
+  };
+
+  const requestGenerateSlots = () => {
+    setConfirmAction({
+      title: "Generate appointment slots?",
+      body: "Are you sure you want to generate dated appointment slots for this doctor and date range?",
+      confirmLabel: "Confirm",
+      run: generateSlots,
+    });
   };
 
   const generateSlots = async () => {
@@ -734,11 +774,11 @@ function DoctorDetailPanel({
               </button>
               <button
                 type="button"
-                onClick={() => void generateSlots()}
+                onClick={requestGenerateSlots}
                 disabled={!canGenerateSlots}
-                className="rounded bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                className="rounded bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
               >
-                {slotBusy === "generate" ? "Generating..." : "Generate Slots"}
+                {slotBusy === "generate" ? "Generating..." : "Generate slots"}
               </button>
             </div>
 
@@ -767,15 +807,30 @@ function DoctorDetailPanel({
           </div>
         ) : null}
 
-        <button
-          type="button"
-          onClick={() => void save()}
-          disabled={saving}
-          className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-        >
-          {saving ? "Saving..." : "Save Doctor Control"}
-        </button>
+        <div className="flex justify-end border-t border-slate-100 pt-4">
+          <button
+            type="button"
+            onClick={requestSave}
+            disabled={saving}
+            className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
+          >
+            {saving ? "Saving..." : "Save doctor changes"}
+          </button>
+        </div>
       </div>
+      <ConfirmActionDialog
+        open={Boolean(confirmAction)}
+        title={confirmAction?.title || "Confirm action"}
+        body={confirmAction?.body || "Are you sure you want to continue?"}
+        confirmLabel={confirmAction?.confirmLabel}
+        busy={saving || slotBusy !== null}
+        onCancel={() => setConfirmAction(null)}
+        onConfirm={() => {
+          const action = confirmAction;
+          setConfirmAction(null);
+          void action?.run();
+        }}
+      />
     </section>
   );
 }

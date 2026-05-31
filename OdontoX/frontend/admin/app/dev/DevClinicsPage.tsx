@@ -15,6 +15,7 @@ import {
   toLocationPayload,
   validateLocationValue,
 } from "../components/LocationFields";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
 
 export function DevClinicsPage() {
   const [clinics, setClinics] = useState<Clinic[]>([]);
@@ -119,6 +120,12 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(clinic.name);
   const [busy, setBusy] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<null | {
+    title: string;
+    body: string;
+    confirmLabel?: string;
+    run: () => Promise<void>;
+  }>(null);
   const [location, setLocation] = useState<LocationValue>({
     addressLabel: clinic.addressLabel || "",
     latitude: clinic.latitude == null ? "" : String(clinic.latitude),
@@ -127,10 +134,19 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
   });
   const [locationError, setLocationError] = useState("");
 
-  const save = async () => {
+  const requestSave = () => {
     const nextLocationError = validateLocationValue(location);
     setLocationError(nextLocationError);
     if (nextLocationError) return;
+    setConfirmAction({
+      title: "Save clinic changes?",
+      body: `Are you sure you want to update clinic "${clinic.name}"?`,
+      confirmLabel: "Confirm",
+      run: save,
+    });
+  };
+
+  const save = async () => {
     setBusy(true);
     try {
       const locationPayload = toLocationPayload(location);
@@ -150,8 +166,16 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
     }
   };
 
+  const requestDelete = () => {
+    setConfirmAction({
+      title: "Delete clinic?",
+      body: `Are you sure you want to delete clinic #${clinic.id} "${clinic.name}"? This is permanent.`,
+      confirmLabel: "Confirm",
+      run: del,
+    });
+  };
+
   const del = async () => {
-    if (!confirm(`Delete clinic #${clinic.id} "${clinic.name}"? This is permanent.`)) return;
     setBusy(true);
     try {
       await adminApi.deleteClinic(clinic.id);
@@ -192,7 +216,7 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
           <>
             <button
               type="button"
-              onClick={save}
+              onClick={requestSave}
               disabled={busy}
               className="mr-2 rounded border border-emerald-300 px-2 py-1 text-xs text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
             >
@@ -227,7 +251,7 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
             </button>
             <button
               type="button"
-              onClick={del}
+              onClick={requestDelete}
               disabled={busy}
               className="rounded border border-rose-300 px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 disabled:opacity-50"
             >
@@ -250,6 +274,19 @@ function ClinicRow({ clinic, onChanged }: { clinic: Clinic; onChanged: () => voi
         </td>
       </tr>
     ) : null}
+    <ConfirmActionDialog
+      open={Boolean(confirmAction)}
+      title={confirmAction?.title || "Confirm action"}
+      body={confirmAction?.body || "Are you sure you want to continue?"}
+      confirmLabel={confirmAction?.confirmLabel}
+      busy={busy}
+      onCancel={() => setConfirmAction(null)}
+      onConfirm={() => {
+        const action = confirmAction;
+        setConfirmAction(null);
+        void action?.run();
+      }}
+    />
     </>
   );
 }
@@ -262,8 +299,9 @@ function CreateClinicForm({ onCreated }: { onCreated: () => void }) {
   const [okMsg, setOkMsg] = useState("");
   const [location, setLocation] = useState<LocationValue>(emptyLocationValue);
   const [locationError, setLocationError] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setOkMsg("");
@@ -279,6 +317,11 @@ function CreateClinicForm({ onCreated }: { onCreated: () => void }) {
     const nextLocationError = validateLocationValue(location);
     setLocationError(nextLocationError);
     if (nextLocationError) return;
+    setConfirmOpen(true);
+  };
+
+  const createClinic = async () => {
+    const phoneValidation = validatePhoneValue(phone);
     setBusy(true);
     try {
       await adminApi.createClinic({
@@ -327,18 +370,29 @@ function CreateClinicForm({ onCreated }: { onCreated: () => void }) {
             tone="light"
           />
         </div>
-        <div className="md:col-span-3 flex items-center gap-3">
+        <div className="md:col-span-3 flex items-center justify-end gap-3 border-t border-slate-100 pt-3">
+          {okMsg ? <p className="mr-auto text-xs text-emerald-700">{okMsg}</p> : null}
+          {error ? <p className="mr-auto text-xs text-rose-700">{error}</p> : null}
           <button
             type="submit"
             disabled={busy}
-            className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
           >
-            {busy ? "Creating…" : "Create clinic"}
+            {busy ? "Creating..." : "Create clinic"}
           </button>
-          {okMsg ? <p className="text-xs text-emerald-700">{okMsg}</p> : null}
-          {error ? <p className="text-xs text-rose-700">{error}</p> : null}
         </div>
       </form>
+      <ConfirmActionDialog
+        open={confirmOpen}
+        title="Create clinic?"
+        body="Are you sure you want to create this clinic?"
+        busy={busy}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void createClinic();
+        }}
+      />
     </section>
   );
 }
@@ -356,14 +410,19 @@ function AssignDentistPanel({
   const [clinicId, setClinicId] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setMsg("");
     if (!dentistId || !clinicId) {
       setMsg("Select both a dentist and a clinic");
       return;
     }
+    setConfirmOpen(true);
+  };
+
+  const assignDentist = async () => {
     setBusy(true);
     try {
       await adminApi.assignDentistClinic(dentistId, clinicId);
@@ -423,13 +482,24 @@ function AssignDentistPanel({
           <button
             type="submit"
             disabled={busy}
-            className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
           >
-            {busy ? "Assigning…" : "Assign"}
+            {busy ? "Assigning..." : "Assign"}
           </button>
           {msg ? <p className="text-xs text-slate-700">{msg}</p> : null}
         </div>
       </form>
+      <ConfirmActionDialog
+        open={confirmOpen}
+        title="Assign dentist?"
+        body="Are you sure you want to save this dentist clinic assignment?"
+        busy={busy}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void assignDentist();
+        }}
+      />
     </section>
   );
 }

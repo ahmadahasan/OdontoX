@@ -7,6 +7,7 @@ import {
   type Clinic,
   type ScheduleDayOfWeek,
 } from "../services/adminApi";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
 
 // UI exposes full day names but the DB column is a 3-letter ENUM
 // ('mon','tue','wed','thu','fri','sat','sun'). Use `code` whenever we talk
@@ -100,6 +101,8 @@ export function DevSchedulesPage() {
   const [dentists, setDentists] = useState<AdminDentist[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [scheduleToDelete, setScheduleToDelete] = useState<AdminSchedule | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const refresh = async () => {
     setLoading(true);
@@ -129,6 +132,20 @@ export function DevSchedulesPage() {
     for (const c of clinics) m.set(c.id, c.name);
     return m;
   }, [clinics]);
+
+  const deleteSchedule = async () => {
+    if (!scheduleToDelete) return;
+    setDeleteBusy(true);
+    try {
+      await adminApi.deleteSchedule(scheduleToDelete.id);
+      setScheduleToDelete(null);
+      await refresh();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
 
   return (
     <div>
@@ -210,15 +227,7 @@ export function DevSchedulesPage() {
                   <td className="px-3 py-2 text-right">
                     <button
                       type="button"
-                      onClick={async () => {
-                        if (!confirm(`Delete schedule #${s.id}?`)) return;
-                        try {
-                          await adminApi.deleteSchedule(s.id);
-                          await refresh();
-                        } catch (err) {
-                          alert(err instanceof Error ? err.message : "Failed");
-                        }
-                      }}
+                      onClick={() => setScheduleToDelete(s)}
                       className="rounded border border-rose-300 px-2 py-1 text-xs text-rose-700 hover:bg-rose-50"
                     >
                       Delete
@@ -230,6 +239,14 @@ export function DevSchedulesPage() {
           </tbody>
         </table>
       </section>
+      <ConfirmActionDialog
+        open={Boolean(scheduleToDelete)}
+        title="Delete schedule?"
+        body={`Are you sure you want to delete schedule #${scheduleToDelete?.id || ""}?`}
+        busy={deleteBusy}
+        onCancel={() => setScheduleToDelete(null)}
+        onConfirm={() => void deleteSchedule()}
+      />
     </div>
   );
 }
@@ -254,6 +271,7 @@ function CreateScheduleForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   // Reset dentist selection whenever clinic changes — the previously selected
   // dentist may not belong to the new clinic.
@@ -297,7 +315,7 @@ function CreateScheduleForm({
     return "";
   }, [clinicId, dentistId, slotDate, expectedDay, start, end, breakStart, breakEnd]);
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setOkMsg("");
@@ -314,6 +332,10 @@ function CreateScheduleForm({
       return;
     }
 
+    setConfirmOpen(true);
+  };
+
+  const createSchedule = async () => {
     setBusy(true);
     try {
       await adminApi.createSchedule({
@@ -511,18 +533,29 @@ function CreateScheduleForm({
             {validationError}
           </div>
         ) : null}
-        <div className="md:col-span-4 flex items-center gap-3">
+        <div className="md:col-span-4 flex items-center justify-end gap-3 border-t border-slate-100 pt-3">
+          {okMsg ? <p className="mr-auto text-xs text-emerald-700">{okMsg}</p> : null}
+          {error ? <p className="mr-auto text-xs text-rose-700">{error}</p> : null}
           <button
             type="submit"
             disabled={submitDisabled}
-            className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
           >
-            {busy ? "Creating…" : "Create schedule"}
+            {busy ? "Creating..." : "Create schedule"}
           </button>
-          {okMsg ? <p className="text-xs text-emerald-700">{okMsg}</p> : null}
-          {error ? <p className="text-xs text-rose-700">{error}</p> : null}
         </div>
       </form>
+      <ConfirmActionDialog
+        open={confirmOpen}
+        title="Create schedule?"
+        body="Are you sure you want to create this schedule and add the missing dated slots for the selected date?"
+        busy={busy}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void createSchedule();
+        }}
+      />
     </section>
   );
 }

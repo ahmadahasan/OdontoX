@@ -10,6 +10,7 @@ import {
   toLocationPayload,
   validateLocationValue,
 } from "../components/LocationFields";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
 
 type Role = "admin" | "dentist" | "patient";
 const emailLooksValid = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
@@ -134,11 +135,17 @@ export function DevUsersPage() {
 function UserRow({ user, clinics, onChanged }: { user: AdminUser; clinics: Clinic[]; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<null | {
+    title: string;
+    body: string;
+    confirmLabel?: string;
+    run: () => Promise<void>;
+  }>(null);
   const isActive = Boolean(Number(user.is_active));
   const role = userRole(user);
   const clinic = clinics.find((item) => String(item.id) === String(user.dentist_profile?.clinic_id || ""));
 
-  const toggle = async () => {
+  const performToggle = async () => {
     setBusy(true);
     try {
       await adminApi.setUserActive(user.id, !isActive);
@@ -150,10 +157,18 @@ function UserRow({ user, clinics, onChanged }: { user: AdminUser; clinics: Clini
     }
   };
 
+  const toggle = () => {
+    setConfirmAction({
+      title: isActive ? "Deactivate account?" : "Activate account?",
+      body: `Are you sure you want to ${isActive ? "deactivate" : "activate"} ${user.email}?`,
+      confirmLabel: isActive ? "Deactivate" : "Activate",
+      run: performToggle,
+    });
+  };
+
   // Soft-delete: no DELETE /admin/users/:id endpoint exists, so we use the
   // documented PATCH /admin/users/:id/status with is_active=false.
-  const softDelete = async () => {
-    if (!confirm(`Deactivate (soft delete) user #${user.id} ${user.email}?`)) return;
+  const performSoftDelete = async () => {
     setBusy(true);
     try {
       await adminApi.setUserActive(user.id, false);
@@ -165,7 +180,17 @@ function UserRow({ user, clinics, onChanged }: { user: AdminUser; clinics: Clini
     }
   };
 
+  const softDelete = () => {
+    setConfirmAction({
+      title: "Delete account?",
+      body: `Are you sure you want to deactivate (soft delete) user #${user.id} ${user.email}?`,
+      confirmLabel: "Confirm",
+      run: performSoftDelete,
+    });
+  };
+
   return (
+    <>
     <tr className="border-t border-slate-100">
       <td className="px-3 py-2 tabular-nums text-slate-500">{user.id}</td>
       <td className="px-3 py-2">{user.full_name}</td>
@@ -235,6 +260,20 @@ function UserRow({ user, clinics, onChanged }: { user: AdminUser; clinics: Clini
         </td>
       ) : null}
     </tr>
+    <ConfirmActionDialog
+      open={Boolean(confirmAction)}
+      title={confirmAction?.title || "Confirm action"}
+      body={confirmAction?.body || "Are you sure you want to continue?"}
+      confirmLabel={confirmAction?.confirmLabel}
+      busy={busy}
+      onCancel={() => setConfirmAction(null)}
+      onConfirm={() => {
+        const action = confirmAction;
+        setConfirmAction(null);
+        void action?.run();
+      }}
+    />
+    </>
   );
 }
 
@@ -264,7 +303,7 @@ function DentistEditDialog({
   const [error, setError] = useState("");
   const selectedClinic = clinics.find((clinic) => String(clinic.id) === clinicId);
 
-  const save = async (event: React.FormEvent) => {
+  const save = (event: React.FormEvent) => {
     event.preventDefault();
     const nextLocationError = clinicId ? "" : validateLocationValue(location);
     setLocationError(nextLocationError);
@@ -290,6 +329,13 @@ function DentistEditDialog({
       return;
     }
 
+    setConfirmOpen(true);
+  };
+
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const performSave = async () => {
+    const phoneValidation = validatePhoneValue(phone);
     setBusy(true);
     setError("");
     try {
@@ -378,6 +424,17 @@ function DentistEditDialog({
             {error ? <p className="text-sm text-rose-700">{error}</p> : null}
           </div>
         </form>
+        <ConfirmActionDialog
+          open={confirmOpen}
+          title="Save dentist changes?"
+          body="Are you sure you want to save these dentist account, clinic assignment, active status, and location changes?"
+          busy={busy}
+          onCancel={() => setConfirmOpen(false)}
+          onConfirm={() => {
+            setConfirmOpen(false);
+            void performSave();
+          }}
+        />
       </div>
     </div>
   );
@@ -434,6 +491,7 @@ function CreateUserForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [okMsg, setOkMsg] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   // Every role created from this dev dashboard uses local-auth (email +
   // password). Sending `password` for the dentist branch routes
@@ -443,7 +501,7 @@ function CreateUserForm({
   // immediately with email/password.
   const licenseRequired = role === "dentist";
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setOkMsg("");
@@ -474,6 +532,11 @@ function CreateUserForm({
       setError(phoneValidation.message);
       return;
     }
+    setConfirmOpen(true);
+  };
+
+  const createAccount = async () => {
+    const phoneValidation = validatePhoneValue(phone);
     setBusy(true);
     try {
       const payload: Parameters<typeof adminApi.createUser>[0] = {
@@ -626,18 +689,29 @@ function CreateUserForm({
           </div>
         ) : null}
 
-        <div className="md:col-span-3 flex items-center gap-3">
+        <div className="md:col-span-3 flex items-center justify-end gap-3 border-t border-slate-100 pt-3">
+          {okMsg ? <p className="mr-auto text-xs text-emerald-700">{okMsg}</p> : null}
+          {error ? <p className="mr-auto text-xs text-rose-700">{error}</p> : null}
           <button
             type="submit"
             disabled={busy}
-            className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            className="rounded bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
           >
-            {busy ? "Creating…" : "Create user"}
+            {busy ? "Creating..." : "Create account"}
           </button>
-          {okMsg ? <p className="text-xs text-emerald-700">{okMsg}</p> : null}
-          {error ? <p className="text-xs text-rose-700">{error}</p> : null}
         </div>
       </form>
+      <ConfirmActionDialog
+        open={confirmOpen}
+        title="Create account?"
+        body="Are you sure you want to create this account?"
+        busy={busy}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void createAccount();
+        }}
+      />
     </section>
   );
 }
