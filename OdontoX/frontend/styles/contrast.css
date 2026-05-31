@@ -67,6 +67,24 @@ option {
   color: #f8fafc;
 }
 
+.admin-light-shell input,
+.admin-light-shell textarea,
+.admin-light-shell select {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+.admin-light-shell input::placeholder,
+.admin-light-shell textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+.admin-light-shell option {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
 .bg-black {
   background: var(--odontox-page-bg, radial-gradient(circle at 30% 20%, #2c3e50, #0f172a 60%, #020617 100%)) !important;
 }

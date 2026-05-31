@@ -74,10 +74,6 @@ export function DevUsersPage() {
       <header className="mb-4 flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">Users</h1>
-          <p className="text-sm text-slate-600">
-            <code>GET /api/admin/users</code> · <code>POST /api/admin/users</code> ·{" "}
-            <code>PATCH /api/admin/users/:id/status</code>
-          </p>
         </div>
         <button
           type="button"

@@ -45,17 +45,15 @@ function PhoneSetupBanner({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   return (
-    <div className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      <p className="font-semibold">
+    <div className="mb-5 rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm text-slate-700 shadow-[0_8px_28px_rgba(15,23,42,0.05)]">
+      <p className="font-semibold text-slate-900">
         Phone number required for clinic management.
       </p>
-      <p className="mt-1 text-amber-800">
-        The backend gates <code>/api/clinics/*</code> behind{" "}
-        <code>requirePhoneMiddleware</code>. Set a phone on your admin profile
-        to unlock clinic CRUD.
+      <p className="mt-1 max-w-3xl text-slate-500">
+        Add a phone number to your admin profile to unlock clinic management.
       </p>
       <form
-        className="mt-3 flex items-center gap-2"
+        className="mt-4 flex flex-col gap-3 md:flex-row md:items-end"
         onSubmit={async (e) => {
           e.preventDefault();
           const phoneValidation = validatePhoneValue(phone, { required: true });
@@ -87,18 +85,17 @@ function PhoneSetupBanner({
           onChange={setPhone}
           required
           disabled={busy}
-          tone="light"
           className="flex-1"
         />
         <button
           type="submit"
           disabled={busy || !validatePhoneValue(phone, { required: true }).valid}
-          className="rounded bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+          className="inline-flex items-center justify-center rounded-full bg-[#2C5EAD] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#245093] disabled:opacity-50"
         >
           {busy ? "Saving..." : "Save phone"}
         </button>
       </form>
-      {error ? <p className="mt-2 text-rose-700">{error}</p> : null}
+      {error ? <p className="mt-3 text-sm text-rose-600">{error}</p> : null}
     </div>
   );
 }
@@ -157,7 +154,7 @@ export function DevAdminLayout() {
   }, [navigate, storedUser?.role, token]);
 
   if (!authChecked) {
-    return <div className="min-h-screen bg-slate-50" />;
+    return <div className="min-h-screen bg-[#eef2f7]" />;
   }
 
   if (!token || storedUser?.role !== "admin") {
@@ -175,57 +172,61 @@ export function DevAdminLayout() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white">
-        <div className="border-b border-slate-200 px-4 py-4">
-          <p className="text-sm font-bold tracking-wide text-slate-900">
-            OdontoX · Admin
-          </p>
-          <p className="text-[11px] text-slate-500">temporary dev dashboard</p>
-        </div>
-        <nav className="flex-1 space-y-1 px-2 py-3">
-          {items.map((it) => (
-            <Link
-              key={it.to}
-              to={it.to}
-              className={`flex items-center gap-2 rounded px-3 py-2 text-sm transition ${
-                isActive(it.to)
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-700 hover:bg-slate-100"
-              }`}
+    <div className="admin-light-shell min-h-screen bg-[#eef2f7] p-4 text-slate-900">
+      <div className="mx-auto flex min-h-[calc(100vh-2rem)] max-w-[1920px] overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_18px_60px_rgba(15,23,42,0.08)]">
+        <aside className="flex w-72 shrink-0 flex-col border-r border-slate-200 bg-[#fafbfc]">
+          <div className="border-b border-slate-200 px-5 py-5">
+            <p className="text-lg font-bold tracking-tight text-slate-900">OdontoX · Admin</p>
+            <p className="mt-1 text-xs text-slate-500">admin dashboard</p>
+          </div>
+          <nav className="flex-1 px-3 py-4">
+            <div className="space-y-1">
+              {items.map((it) => (
+                <Link
+                  key={it.to}
+                  to={it.to}
+                  className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
+                    isActive(it.to)
+                      ? "bg-[#2C5EAD] text-white shadow-sm"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  <span className="shrink-0">{it.icon}</span>
+                  <span className="font-medium">{it.label}</span>
+                </Link>
+              ))}
+            </div>
+          </nav>
+          <div className="border-t border-slate-200 px-5 py-4 text-sm text-slate-600">
+            <p className="truncate font-semibold text-slate-900">
+              {storedUser.full_name || storedUser.email}
+            </p>
+            <p className="truncate text-xs text-slate-500">{storedUser.email}</p>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="mt-3 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-white hover:text-slate-900"
             >
-              <span>{it.icon}</span>
-              <span>{it.label}</span>
-            </Link>
-          ))}
-        </nav>
-        <div className="border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
-          <p className="truncate font-semibold text-slate-800">
-            {storedUser.full_name || storedUser.email}
-          </p>
-          <p className="truncate">{storedUser.email}</p>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="mt-2 flex items-center gap-1.5 text-slate-600 hover:text-rose-600"
-          >
-            <LogOut size={14} /> Logout
-          </button>
-        </div>
-      </aside>
+              <LogOut size={14} /> Logout
+            </button>
+          </div>
+        </aside>
 
-      <main className="flex-1 overflow-auto p-6">
-        {me && !me.phone ? (
-          <PhoneSetupBanner
-            user={{ id: me.id, full_name: me.full_name, email: me.email }}
-            onSaved={(phone) => {
-              setMe({ ...me, phone });
-              setStoredUser({ ...storedUser, phone });
-            }}
-          />
-        ) : null}
-        <Outlet />
-      </main>
+        <main className="flex-1 overflow-auto bg-[#eef2f7] p-6">
+          <div className="mx-auto max-w-7xl">
+            {me && !me.phone ? (
+              <PhoneSetupBanner
+                user={{ id: me.id, full_name: me.full_name, email: me.email }}
+                onSaved={(phone) => {
+                  setMe({ ...me, phone });
+                  setStoredUser({ ...storedUser, phone });
+                }}
+              />
+            ) : null}
+            <Outlet />
+          </div>
+        </main>
+      </div>
     </div>
   );
 }
