@@ -3,6 +3,7 @@ import { Send } from "lucide-react";
 import { useNavigate } from "react-router";
 import { ApiError, apiRequest } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
+import { submitChatTextareaOnEnter } from "../lib/chatInput";
 import { PatientSidebar } from "./PatientSidebar";
 
 type Profile = {
@@ -456,6 +457,9 @@ export function ClinicMessagesPage() {
                     <textarea
                       value={input}
                       onChange={(event) => setInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        submitChatTextareaOnEnter(event, Boolean(activeConversation && input.trim() && !sending));
+                      }}
                       disabled={!activeConversation}
                       placeholder="Message your doctor..."
                       className="min-h-[64px] flex-1 resize-none rounded-[16px] border border-[var(--odontox-border)] bg-[var(--odontox-input-bg)] px-4 py-3 text-[12px] text-[var(--odontox-text)] outline-none transition placeholder:text-[rgba(203,213,225,0.62)] focus:border-sky-300/45 focus:ring-2 focus:ring-sky-400/20 disabled:opacity-50"

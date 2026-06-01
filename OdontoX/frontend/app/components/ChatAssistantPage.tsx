@@ -21,6 +21,7 @@ import {
 import { Link, useNavigate } from "react-router";
 import { ApiError, apiRequest, toApiUrl } from "../lib/api";
 import { clearStoredToken, getStoredToken } from "../lib/auth";
+import { submitChatTextareaOnEnter } from "../lib/chatInput";
 import { XrayViewerModal, type ViewerDetection } from "./XrayViewerModal";
 import { isProductionDetection } from "../lib/detection-constants";
 import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
@@ -2892,6 +2893,9 @@ export function ChatAssistantPage() {
                       <textarea
                         value={schedulingInput}
                         onChange={(event) => setSchedulingInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          submitChatTextareaOnEnter(event, Boolean(schedulingInput.trim() && !sending));
+                        }}
                         placeholder="Ask about clinics, doctors, or say 'I want to book' / بدي احجز موعد"
                         className="min-h-[64px] w-full resize-none rounded-[16px] border border-[var(--odontox-border)] bg-[var(--odontox-input-bg)] px-4 py-3 text-[12px] text-[var(--odontox-text)] outline-none transition placeholder:text-[rgba(203,213,225,0.62)] focus:border-sky-300/45 focus:ring-2 focus:ring-sky-400/20"
                       />
@@ -3017,6 +3021,9 @@ export function ChatAssistantPage() {
                       <textarea
                         value={input}
                         onChange={(event) => setInput(event.target.value)}
+                        onKeyDown={(event) => {
+                          submitChatTextareaOnEnter(event, Boolean(input.trim() && !sending));
+                        }}
                         placeholder="Ask about general Dental questions..."
                         className="min-h-[64px] w-full resize-none rounded-[16px] border border-[var(--odontox-border)] bg-[var(--odontox-input-bg)] px-4 py-3 text-[12px] text-[var(--odontox-text)] outline-none transition placeholder:text-[rgba(203,213,225,0.62)] focus:border-sky-300/45 focus:ring-2 focus:ring-sky-400/20"
                       />

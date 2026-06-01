@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { XrayViewerModal } from "../../../app/components/XrayViewerModal";
 import { toApiUrl } from "../../../app/lib/api";
+import { submitChatTextareaOnEnter } from "../../../app/lib/chatInput";
 import { getStoredToken } from "../lib/auth";
 import { DoctorAiAnalysis, DoctorAiChat, DoctorAiChatMessage, mockApi } from "../services/mockApi";
 
@@ -730,6 +731,9 @@ export function Chat() {
               <textarea
                 value={clinicalChatInput}
                 onChange={(event) => setClinicalChatInput(event.target.value)}
+                onKeyDown={(event) => {
+                  submitChatTextareaOnEnter(event, Boolean(clinicalChatInput.trim() && !clinicalChatLoading));
+                }}
                 placeholder="Ask a clinical question about the current analysis..."
                 className="min-h-[82px] w-full resize-none rounded-lg border border-white/50 bg-white/10 px-3 py-2 text-[14px] text-white placeholder:text-white/45 focus:outline-none focus:ring-2 focus:ring-white/40"
               />

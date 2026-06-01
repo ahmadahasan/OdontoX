@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Send, Search } from 'lucide-react';
+import { submitChatTextareaOnEnter } from '../../../app/lib/chatInput';
 import { Conversation, ConversationMessage, mockApi } from '../services/mockApi';
 
 export function Messages() {
@@ -248,12 +249,14 @@ export function Messages() {
 
             <form onSubmit={handleSendMessage} className="border-t border-white/20 p-4">
               <div className="flex gap-3">
-                <input
-                  type="text"
+                <textarea
                   value={input}
                   onChange={(event) => setInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    submitChatTextareaOnEnter(event, Boolean(input.trim() && selectedConversation && !sending));
+                  }}
                   placeholder="Type your message..."
-                  className="flex-1 rounded-lg border border-white/50 bg-white/10 px-4 py-3 text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
+                  className="min-h-[50px] flex-1 resize-none rounded-lg border border-white/50 bg-white/10 px-4 py-3 text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-white/50"
                 />
                 <button
                   type="submit"
