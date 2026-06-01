@@ -154,3 +154,36 @@ button:disabled,
   opacity: 0.48;
   cursor: not-allowed;
 }
+
+/* Public marketing/auth pages intentionally use the black landing theme.
+   Keep this scoped so the existing patient/admin/dentist glass theme is unchanged. */
+#root .public-black-theme,
+#root .public-black-theme.bg-black,
+#root .public-black-theme .bg-black,
+#root .public-black-theme [class*="bg-[#050505]"] {
+  background: #000000 !important;
+}
+
+#root .public-black-theme [class*="bg-black\\/"] {
+  background-color: rgba(0, 0, 0, 0.72) !important;
+  backdrop-filter: none;
+}
+
+#root .public-black-theme input,
+#root .public-black-theme textarea,
+#root .public-black-theme select {
+  background: transparent !important;
+  color: #ffffff !important;
+  caret-color: #ffffff;
+}
+
+#root .public-black-theme [class*="border-white"] {
+  border-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+#root .public-black-theme a.bg-white,
+#root .public-black-theme button.bg-white,
+#root .public-black-theme .bg-white.text-black {
+  background: #ffffff !important;
+  color: #020617 !important;
+}

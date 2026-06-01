@@ -3,20 +3,21 @@ import { Link } from "react-router";
 import { OdontoXBrand } from "../app/components/OdontoXBrand";
 import { PublicSupportWidget } from "../app/components/PublicSupportWidget";
 import svgPaths from "./svg-st3kugr4zk";
+import heroLaptopPreviewImage from "./hero-laptop-preview.jpeg";
 import aiXrayPreviewImage from "./landing-media/ai-xray-preview.jpeg";
-import dentalProfessionalsPreviewImage from "./landing-media/dental-professionals-preview.png";
-import heroVideo from "./landing-media/Video Project 6.mp4";
-import modelWorkflowVideo from "./landing-media/model-workflow.mp4";
+import heroBackgroundVideo from "./Untitled design (3).mp4";
+import modelShowcaseVideo from "./landing-media/Untitled design (6).mp4";
 
-type LandingSectionId = "model" | "features";
+type LandingSectionId = "model" | "analysis" | "features";
 
 const LANDING_SCROLL_OFFSETS: Record<LandingSectionId, number> = {
-  model: 1573,
+  model: 2349,
+  analysis: 1573,
   features: 2977,
 };
 
 function isLandingSectionId(value: string): value is LandingSectionId {
-  return value === "model" || value === "features";
+  return value === "model" || value === "analysis" || value === "features";
 }
 
 function scrollToLandingSection(sectionId: LandingSectionId, behavior: ScrollBehavior = "smooth") {
@@ -43,7 +44,13 @@ function Text() {
   return (
     <div className="content-stretch flex flex-col gap-[32px] items-center leading-[0] not-italic relative shrink-0 text-center w-[862px]" data-name="Text">
       <div className="flex flex-col font-['Inter'] font-bold justify-center relative shrink-0 text-[64px] text-white tracking-[-1.28px] w-[832px]">
-        <h1 className="block leading-[1.1] font-bold text-[48px]">AI-Assisted Dental X-ray Analysis, Guided by Dentists</h1>
+        <h1 className="block text-[64px] font-bold leading-[1.1] tracking-[-1.28px]">
+          AI-Assisted Dental X-ray
+          <br />
+          Analysis, Guided by
+          <br />
+          Dentists
+        </h1>
       </div>
       <div className="flex flex-col font-['Inter'] font-medium justify-center relative shrink-0 text-[24px] text-[rgba(255,255,255,0.55)] tracking-[-0.12px] w-[1176px]">
         <p className="leading-[1.45] text-[20px]">
@@ -63,9 +70,9 @@ function Text() {
 
 function PrimaryButton() {
   return (
-    <Link to="/login-form" className="bg-white content-stretch flex items-center justify-center px-[16px] py-[12px] relative rounded-[12px] shrink-0 hover:scale-[1.02] transition-transform" data-name="Primary button">
+    <Link to="/login-form" className="bg-white content-stretch flex h-[50px] w-[204px] items-center justify-center px-[16px] py-[12px] relative rounded-[12px] shrink-0 hover:scale-[1.02] transition-transform" data-name="Primary button">
       <div className="flex flex-col font-['Inter'] font-medium justify-center leading-[0] not-italic relative shrink-0 text-[#1e1e1e] text-[18px] text-center tracking-[-0.09px] whitespace-nowrap">
-        <p className="leading-[1.45] text-[16px] font-bold">Use OdontoX AI tool</p>
+        <p className="leading-[1.45] text-[18px]">Use OdontoX AI tool</p>
       </div>
     </Link>
   );
@@ -73,10 +80,10 @@ function PrimaryButton() {
 
 function SecondaryButton() {
   return (
-    <Link to="/dentist/login" className="content-stretch flex items-center justify-center px-[16px] py-[12px] relative rounded-[12px] shrink-0" data-name="Secondary button">
+    <Link to="/dentist/login" className="content-stretch flex h-[50px] w-[181px] items-center justify-center px-[16px] py-[12px] relative rounded-[12px] shrink-0" data-name="Secondary button">
       <div aria-hidden="true" className="absolute border-2 border-[rgba(255,255,255,0.15)] border-solid inset-0 pointer-events-none rounded-[12px]" />
       <div className="flex flex-col font-['Inter'] font-medium justify-center leading-[0] not-italic relative shrink-0 text-[18px] text-left text-white tracking-[-0.09px] whitespace-nowrap">
-        <p className="leading-[1.45] text-[14px]">Dentist Login</p>
+        <p className="leading-[1.45] text-[18px]">For Dental Clinics</p>
       </div>
     </Link>
   );
@@ -84,7 +91,7 @@ function SecondaryButton() {
 
 function Buttons() {
   return (
-    <div className="content-center cursor-pointer flex flex-wrap gap-[16px] items-center relative shrink-0" data-name="Buttons">
+    <div className="content-center cursor-pointer flex h-[50px] flex-wrap gap-[16px] items-center relative shrink-0" data-name="Buttons">
       <PrimaryButton />
       <SecondaryButton />
     </div>
@@ -93,20 +100,26 @@ function Buttons() {
 
 function Hero() {
   return (
-    <section className="absolute content-stretch flex flex-col gap-[28px] items-center justify-center left-[88px] pb-[124px] pt-[120px] px-[24px] top-[118px] w-[1280px]" data-name="Hero 1">
-      <Text />
-      <Buttons />
-      <div className="relative mt-[-4px] h-[clamp(380px,38vw,560px)] w-[min(1240px,calc(100vw-32px))] overflow-hidden rounded-[8px] bg-black">
-        <video
-          className="h-full w-full object-cover"
-          src={heroVideo}
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="metadata"
-          aria-label="OdontoX AI tool preview"
-        />
+    <section className="absolute left-0 top-[118px] h-[619px] w-full overflow-hidden bg-black" data-name="Hero 1">
+      <video
+        className="absolute inset-0 h-full w-full object-cover object-center"
+        src={heroBackgroundVideo}
+        autoPlay
+        muted
+        loop
+        playsInline
+        aria-label="OdontoX AI tool preview"
+      />
+      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.16)_0%,rgba(0,0,0,0.42)_44%,rgba(0,0,0,0.9)_100%)]" />
+      <div className="absolute inset-x-0 bottom-0 h-[180px] bg-gradient-to-b from-transparent to-black" />
+      <div className="absolute left-1/2 top-0 z-10 h-full w-[1280px] -translate-x-1/2">
+        <div className="flex h-full w-full flex-col items-center justify-center gap-[48px] px-[64px] pb-[124px] pt-[120px]">
+          <Text />
+          <Buttons />
+        </div>
+      </div>
+      <div className="absolute bottom-[28px] left-1/2 z-10 -translate-x-1/2 font-['Inter'] text-[18px] font-medium leading-[1.45] tracking-[-0.09px] text-white">
+        Discover More...
       </div>
     </section>
   );
@@ -114,7 +127,7 @@ function Hero() {
 
 function MenuItems() {
   return (
-    <div className="flex gap-[48px] items-center font-['Inter'] font-normal text-[20px] text-[rgba(255,255,255,0.55)] whitespace-nowrap" data-name="Menu Items">
+    <div className="flex gap-[48px] items-center font-['Inter'] font-semibold text-[18px] text-[rgba(255,255,255,0.66)] whitespace-nowrap" data-name="Menu Items">
       <a href="#model" onClick={(event) => handleLandingNavClick(event, "model")} className="leading-[normal] cursor-pointer hover:text-white transition-colors">Our AI Model</a>
       <a href="#features" onClick={(event) => handleLandingNavClick(event, "features")} className="leading-[normal] cursor-pointer hover:text-white transition-colors">Features</a>
       <Link to="/signup" className="leading-[normal] cursor-pointer hover:text-white transition-colors">Get Started</Link>
@@ -126,6 +139,7 @@ function MenuItems() {
 function LogoContainer() {
   return (
     <OdontoXBrand
+      className="font-['Inter']"
       logoClassName="h-[42px] w-[43px]"
       textClassName="text-[32px]"
     />
@@ -163,8 +177,8 @@ function Group2() {
     <div className="absolute contents left-[71px] top-[2349px]">
       <div className="-translate-x-1/2 absolute h-[340px] left-[calc(50%-347px)] overflow-hidden rounded-[52px] top-[2382px] w-[604px] border border-[rgba(255,255,255,0.08)] bg-[#0f172a] shadow-[0_24px_80px_rgba(14,42,68,0.45)] backdrop-blur-[15px]" data-name="Process step background">
         <video
-          className="h-full w-full object-contain"
-          src={modelWorkflowVideo}
+          className="h-full w-full rounded-[52px] object-cover"
+          src={modelShowcaseVideo}
           autoPlay
           muted
           loop
@@ -396,9 +410,9 @@ function Group3() {
 
         <div className="flex min-w-0 justify-end max-[1050px]:justify-center">
           <img
-            alt="OdontoX dental professionals preview"
-            className="block h-auto max-h-[690px] w-full max-w-[820px] rotate-[-3deg] object-contain drop-shadow-[0_30px_65px_rgba(0,0,0,0.55)] transition-transform duration-500 hover:rotate-[-1deg] max-[1050px]:max-h-[520px] max-[1050px]:max-w-[min(820px,100%)] max-[1050px]:rotate-0"
-            src={dentalProfessionalsPreviewImage}
+            alt="OdontoX dental professionals laptop preview"
+            className="block h-auto max-h-[690px] w-full max-w-[820px] rotate-[-3deg] object-contain object-center drop-shadow-[0_30px_65px_rgba(0,0,0,0.55)] transition-transform duration-500 hover:rotate-[-1deg] max-[1050px]:max-h-[520px] max-[1050px]:max-w-[min(820px,100%)] max-[1050px]:rotate-0"
+            src={heroLaptopPreviewImage}
           />
         </div>
       </div>
@@ -560,16 +574,13 @@ export default function Desktop() {
   }, []);
 
   return (
-    <div className="bg-black min-h-[4415px] overflow-x-hidden relative w-full" data-name="Desktop - 2">
-      <div id="model" aria-hidden="true" className="absolute left-0 top-[1573px] size-px" />
+    <div className="public-black-theme bg-black min-h-[4415px] overflow-x-hidden relative w-full" data-name="Desktop - 2">
+      <div id="analysis" aria-hidden="true" className="absolute left-0 top-[1573px] size-px" />
+      <div id="model" aria-hidden="true" className="absolute left-0 top-[2349px] size-px" />
       <div id="features" aria-hidden="true" className="absolute left-0 top-[2977px] size-px" />
       <section id="hero">
         <Hero />
       </section>
-      
-      <div className="-translate-y-1/2 absolute flex flex-col font-['Inter'] font-medium justify-center leading-[0] left-[662px] not-italic text-[18px] text-white top-[786px] tracking-[-0.09px] whitespace-nowrap">
-        <p className="leading-[1.45]">Discover More...</p>
-      </div>
       <div className="absolute left-[742px] size-[12px] top-[2700.03px]">
         <svg className="absolute block size-full" fill="none" preserveAspectRatio="none" viewBox="0 0 12 12">
           <circle cx="6" cy="6" fill="var(--fill-0, #D9D9D9)" id="Ellipse 11" r="6" />
@@ -663,15 +674,12 @@ export default function Desktop() {
               <div className="font-['Inter'] font-semibold text-[14px] text-white mb-[4px]">
                 Product
               </div>
-              <a href="#features" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+              <a href="#features" onClick={(event) => handleLandingNavClick(event, "features")} className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
                 Features
               </a>
-              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
+              <a href="#analysis" onClick={(event) => handleLandingNavClick(event, "analysis")} className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
                 AI Analysis
-              </span>
-              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
-                Pricing
-              </span>
+              </a>
             </div>
             
             {/* Company Links */}
@@ -692,9 +700,6 @@ export default function Desktop() {
               >
                 Contact
               </button>
-              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
-                Careers
-              </span>
             </div>
             
             {/* Legal Links */}
@@ -702,15 +707,9 @@ export default function Desktop() {
               <div className="font-['Inter'] font-semibold text-[14px] text-white mb-[4px]">
                 Legal
               </div>
-              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
-                Privacy Policy
-              </span>
-              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
-                Terms of Service
-              </span>
-              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
-                Medical Disclaimer
-              </span>
+              <Link to="/terms" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
+                Terms &amp; Privacy
+              </Link>
             </div>
             
             {/* Support Links */}
@@ -731,9 +730,6 @@ export default function Desktop() {
               <Link to="/faq" className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.65)] hover:text-white transition-colors">
                 FAQ
               </Link>
-              <span className="font-['Inter'] text-[14px] text-[rgba(255,255,255,0.4)]">
-                Documentation
-              </span>
             </div>
           </div>
         </div>

@@ -16,6 +16,7 @@ const ClinicMessagesPage = lazy(() => import('./components/ClinicMessagesPage').
 const PatientTreatmentPlanPage = lazy(() => import('./components/PatientTreatmentPlanPage').then((module) => ({ default: module.PatientTreatmentPlanPage })));
 const UserAppointmentsPage = lazy(() => import('./components/UserAppointmentsPage').then((module) => ({ default: module.UserAppointmentsPage })));
 const PasswordResetPage = lazy(() => import('./components/PasswordResetPage').then((module) => ({ default: module.PasswordResetPage })));
+const TermsPrivacyPage = lazy(() => import('./components/TermsPrivacyPage').then((module) => ({ default: module.TermsPrivacyPage })));
 
 function PatientProtectedRoute({ children }: { children: ReactNode }) {
   const token = getStoredToken();
@@ -35,6 +36,7 @@ export default function App() {
       <Route path="/" element={<Desktop />} />
       <Route path="/about" element={<AboutUsPage />} />
       <Route path="/faq" element={<FAQPage />} />
+      <Route path="/terms" element={<TermsPrivacyPage />} />
       <Route path="/signup" element={<LoginPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/login-form" element={<LoginFormPage />} />

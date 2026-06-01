@@ -34,7 +34,7 @@ function Navbar() {
         <Link to="/login" className="hover:text-white">
           Sign Up
         </Link>
-        <Link to="/" className="hover:text-white">
+        <Link to="/about" className="hover:text-white">
           About Us
         </Link>
       </div>
@@ -115,89 +115,96 @@ export function LoginFormPage() {
 
   return (
     <>
-      <div className="min-h-screen bg-black px-8 py-8 text-white">
+      <div className="public-black-theme flex min-h-screen flex-col overflow-hidden bg-black px-6 py-6 text-white lg:px-8 lg:py-8">
         <Navbar />
 
-        <div className="mx-auto mt-20 max-w-[760px] rounded-[32px] border border-white/30 bg-white/5 px-16 py-14 backdrop-blur-sm">
-          <h1 className="text-center text-[54px] font-extrabold tracking-tight">LOGIN</h1>
+        <main className="mx-auto flex w-full max-w-[1240px] flex-1 items-center justify-center py-6">
+          <div className="w-full max-w-[460px] rounded-[34px] border border-white/20 bg-white/10 px-6 py-7 shadow-[0_20px_90px_rgba(0,0,0,0.28)] backdrop-blur-2xl sm:px-10">
+            <div className="mx-auto max-w-[360px]">
+              <p className="text-center text-xs uppercase tracking-[0.28em] text-white/45">Patient Access</p>
+              <h1 className="mt-2 text-center text-[clamp(2.4rem,3.5vw,4rem)] font-extrabold tracking-tight">
+                LOGIN
+              </h1>
 
-          <form onSubmit={handleSubmit} className="mx-auto mt-16 max-w-[320px] space-y-10">
-            <label className="space-y-3">
-              <span className="text-sm text-white/80">Email</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className="w-full border-b border-white bg-transparent pb-3 text-white outline-none"
-              />
-            </label>
-
-            <label className="space-y-3">
-              <span className="text-sm text-white/80">Password</span>
-              <input
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="w-full border-b border-white bg-transparent pb-3 text-white outline-none"
-              />
-            </label>
-
-            <div className="text-right text-xs">
-              <Link to="/forgot-password" className="text-white/55 hover:text-white">
-                Forgot Password?
-              </Link>
-            </div>
-
-            {error ? (
-              <div className="rounded-2xl border border-rose-400/40 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
-                {error}
-              </div>
-            ) : null}
-
-            <button
-              type="submit"
-              disabled={!email || !password || submitting}
-              className="w-full rounded-full border border-white bg-white/20 px-8 py-3 text-white transition hover:bg-white/30 disabled:opacity-50"
-            >
-              {submitting ? "Logging in..." : "Login"}
-            </button>
-
-            <div className="border-t border-white/20 pt-8 text-center">
-              {googleConfigured ? (
-                <>
-                  <div
-                    ref={googleButtonRef}
-                    className="flex justify-center"
-                    onClick={() => {
-                      setError("");
-                      setGoogleSubmitting(true);
-                    }}
+              <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+                <label className="block">
+                  <span className="mb-1.5 block text-sm text-white/80">Email</span>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    className="w-full border-b border-white/45 bg-transparent px-1 py-2.5 text-white outline-none"
                   />
-                  {googleSubmitting ? (
-                    <p className="mt-3 text-xs text-white/60">Waiting for Google...</p>
-                  ) : null}
-                </>
-              ) : (
-                <p className="mt-3 text-xs text-white/60">
-                  Add your Google OAuth client ID to enable this button.
-                </p>
-              )}
-            </div>
+                </label>
 
-            <p className="text-center text-sm text-white">
-              Don&apos;t have an account?{" "}
-              <Link to="/login" className="text-[#57bfff] hover:underline">
-                Sign up
-              </Link>
-            </p>
-            <p className="text-center text-sm text-white/70">
-              Dentist?{" "}
-              <Link to="/dentist/login" className="text-[#57bfff] hover:underline">
-                Use dentist login
-              </Link>
-            </p>
-          </form>
-        </div>
+                <label className="block">
+                  <span className="mb-1.5 block text-sm text-white/80">Password</span>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    className="w-full border-b border-white/45 bg-transparent px-1 py-2.5 text-white outline-none"
+                  />
+                </label>
+
+                <div className="text-right text-xs">
+                  <Link to="/forgot-password" className="text-white/55 hover:text-white">
+                    Forgot Password?
+                  </Link>
+                </div>
+
+                {error ? (
+                  <div className="rounded-2xl border border-rose-400/40 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
+                    {error}
+                  </div>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={!email || !password || submitting}
+                  className="w-full rounded-full border border-white/20 bg-white/18 px-8 py-2.5 text-white transition hover:bg-white/25 disabled:opacity-50"
+                >
+                  {submitting ? "Logging in..." : "Login"}
+                </button>
+
+                <div className="border-t border-white/20 pt-4 text-center">
+                  {googleConfigured ? (
+                    <>
+                      <div
+                        ref={googleButtonRef}
+                        className="flex justify-center"
+                        onClick={() => {
+                          setError("");
+                          setGoogleSubmitting(true);
+                        }}
+                      />
+                      {googleSubmitting ? (
+                        <p className="mt-1.5 text-xs text-white/60">Waiting for Google...</p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-white/60">
+                      Add your Google OAuth client ID to enable this button.
+                    </p>
+                  )}
+                </div>
+
+                <p className="text-center text-sm leading-6 text-white">
+                  Don&apos;t have an account?{" "}
+                  <Link to="/login" className="text-[#57bfff] hover:underline">
+                    Sign up
+                  </Link>
+                </p>
+                <p className="text-center text-sm leading-6 text-white/70">
+                  Dentist?{" "}
+                  <Link to="/dentist/login" className="text-[#57bfff] hover:underline">
+                    Use dentist login
+                  </Link>
+                </p>
+              </form>
+            </div>
+          </div>
+        </main>
       </div>
       <PublicSupportWidget />
     </>
